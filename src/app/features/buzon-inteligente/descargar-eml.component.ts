@@ -1,15 +1,28 @@
 // «Correos para pruebas (.eml)»: sube la lista que deja buscar-casos-bateria.ps1
-// (asuntos-*.csv: Caso;Asunto;InternetMessageId) y descarga un .zip con la copia
-// exacta de esos correos, para la batería del laboratorio. Exige el buzón conectado
-// (sirve pausado: el worker no lo procesa).
+// (asuntos-*.csv: Caso;Asunto;InternetMessageId) y guarda la copia exacta de esos
+// correos (caso-NN.eml) en la carpeta que elija la persona, para la batería del
+// laboratorio. Llegan en JSON y se escriben aquí: Zscaler bloquea la descarga de un
+// .zip. Exige el buzón conectado (sirve pausado: el worker no lo procesa).
 
 import { Component, inject, input, signal } from '@angular/core';
 import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
-import { Buzon, BuzonApi } from './buzon.api';
+import { Buzon, BuzonApi, CorreosEml } from './buzon.api';
 
 /** Máximo por llamada del backend (`/correos-eml`). */
 const POR_LLAMADA = 100;
+
+/** Carpeta elegida con la API de archivos de Edge/Chrome (no está en los tipos de TS). */
+interface Carpeta {
+  getFileHandle(nombre: string, o: { create: boolean }): Promise<{ createWritable(): Promise<{ write(d: Blob): Promise<void>; close(): Promise<void> }> }>;
+}
+
+function bytes(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64);
+  const u = new Uint8Array(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
 
 /** Filas de un CSV con comillas («"a;b"», «""»), como el de Export-Csv. */
 export function leerCsv(texto: string, sep = ';'): string[][] {
@@ -58,13 +71,13 @@ export function correosDeLista(texto: string): { nombre: string; internet_messag
       <div>
         <h2 class="sm b">Correos para pruebas (.eml)</h2>
         <p class="xs muted">
-          Sube la lista que deja <span class="mono">buscar-casos-bateria.ps1</span> (asuntos-*.csv) y descarga la copia exacta de esos correos en un .zip.
+          Sube la lista que deja <span class="mono">buscar-casos-bateria.ps1</span> (asuntos-*.csv), elige la carpeta (por ejemplo la carpeta «bateria» de casos-prueba) y ahí quedan como caso-NN.eml, copia exacta.
           No mueve, no marca leído ni etiqueta nada. Necesita el buzón conectado; si está pausado, no procesa correos.
         </p>
       </div>
       <div class="row">
         <label class="btn outline sm" [class.disabled]="trabajando()">
-          <lucide-icon name="upload" [size]="13" /> {{ trabajando() ? 'Descargando…' : 'Subir lista y descargar' }}
+          <lucide-icon name="upload" [size]="13" /> {{ trabajando() ? 'Descargando…' : 'Subir lista y guardar' }}
           <input type="file" accept=".csv,text/csv" hidden [disabled]="trabajando()" (change)="subir($event)" />
         </label>
         @if (estado(); as e) {
@@ -87,22 +100,52 @@ export class DescargarEmlComponent {
     const archivo = input.files?.[0];
     input.value = '';
     if (!archivo) return;
-    this.trabajando.set(true);
     try {
       const correos = correosDeLista(await archivo.text());
       if (!correos.length) throw new Error('La lista no trae correos.');
-      const partes = Math.ceil(correos.length / POR_LLAMADA);
-      for (let i = 0; i < partes; i++) {
-        this.estado.set(`Descargando ${correos.length} correo(s)${partes > 1 ? ` · parte ${i + 1} de ${partes}` : ''}…`);
-        const nombre = `correos-${this.buzon().nombre}${partes > 1 ? `-${i + 1}` : ''}.zip`;
-        await this.api.descargarCorreosEml(this.buzon(), correos.slice(i * POR_LLAMADA, (i + 1) * POR_LLAMADA), nombre);
+      // La carpeta se pide antes de descargar; sin esa API (otro navegador) se descargan uno a uno.
+      const elegir = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<Carpeta> }).showDirectoryPicker;
+      const carpeta = elegir ? await elegir({ mode: 'readwrite' }) : null;
+      this.trabajando.set(true);
+      let guardados = 0;
+      const faltan: string[] = [];
+      for (let i = 0; i < correos.length; i += POR_LLAMADA) {
+        this.estado.set(`Descargando ${Math.min(i + POR_LLAMADA, correos.length)} de ${correos.length} correo(s)…`);
+        const r = await this.api.correosEml(this.buzon().id, correos.slice(i, i + POR_LLAMADA));
+        faltan.push(...r.faltan);
+        guardados += await this.guardar(r, carpeta);
       }
-      this.estado.set(`Listo: ${correos.length} correo(s). Si alguno no se pudo bajar, el .zip trae «faltan.txt».`);
+      if (faltan.length) await this.escribir(carpeta, 'faltan.txt', new Blob([faltan.join('\n') + '\n'], { type: 'text/plain' }));
+      this.estado.set(`Listo: ${guardados} correo(s) guardado(s)${faltan.length ? `; ${faltan.length} no se pudieron bajar (ver faltan.txt)` : ''}.`);
     } catch (err) {
       this.estado.set('');
+      if ((err as { name?: string })?.name === 'AbortError') return; // cerró el selector de carpeta
       this.toast.error('No se pudieron descargar los correos', err instanceof Error ? err.message : String(err));
     } finally {
       this.trabajando.set(false);
     }
+  }
+
+  private async guardar(r: CorreosEml, carpeta: Carpeta | null): Promise<number> {
+    for (const a of r.archivos) await this.escribir(carpeta, a.nombre, new Blob([bytes(a.contenido)], { type: 'message/rfc822' }));
+    return r.archivos.length;
+  }
+
+  /** En la carpeta elegida; sin esa API, como descarga normal del navegador. */
+  private async escribir(carpeta: Carpeta | null, nombre: string, blob: Blob): Promise<void> {
+    if (carpeta) {
+      const w = await (await carpeta.getFileHandle(nombre, { create: true })).createWritable();
+      await w.write(blob);
+      await w.close();
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }

@@ -34,6 +34,12 @@ export type RolMiembro = 'editor' | 'revisor' | 'cuenta';
 export type ModoClasificacion = 'prompt' | 'agente';
 export type AlDesactivar = 'respaldo' | 'roundrobin';
 
+/** Respuesta de `/correos-eml?formato=json`: los .eml en base64 y los que no se pudieron bajar. */
+export interface CorreosEml {
+  archivos: { nombre: string; contenido: string }[];
+  faltan: string[];
+}
+
 export interface MiembroBuzon {
   user_id: string | null;
   email: string;
@@ -1878,32 +1884,12 @@ export class BuzonApi {
     );
   }
 
-  /** .zip con la copia exacta (.eml) de hasta 100 correos del buzón, para la batería
-   *  de pruebas del laboratorio. Sin demo: exige el backend y el buzón conectado. */
-  async descargarCorreosEml(buzon: Pick<Buzon, 'id' | 'nombre'>, correos: { nombre: string; internet_message_id: string }[], archivo: string): Promise<void> {
-    const token = await this.auth.getAccessToken();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const base = environment.apiUrl.replace(/\/+$/, '');
-    const resp = await fetch(`${base}${BASE}/buzones/${buzon.id}/correos-eml`, { method: 'POST', headers, body: JSON.stringify({ correos }) });
-    if (!resp.ok) {
-      let detalle = `HTTP ${resp.status} al descargar los correos`;
-      try {
-        const d = ((await resp.json()) as { detail?: unknown }).detail;
-        if (typeof d === 'string') detalle = d;
-      } catch {
-        /* cuerpo no JSON */
-      }
-      throw new Error(detalle);
-    }
-    const url = URL.createObjectURL(await resp.blob());
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = archivo;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  /** Copia exacta (.eml, en base64) de hasta 100 correos del buzón, para la batería de
+   *  pruebas del laboratorio. En JSON y no en .zip: Zscaler bloquea la descarga del .zip.
+   *  Sin demo: exige el backend y el buzón conectado. */
+  correosEml(buzonId: string, correos: { nombre: string; internet_message_id: string }[]): Promise<CorreosEml> {
+    return this.api.fetch<CorreosEml>(`${BASE}/buzones/${buzonId}/correos-eml?formato=json`,
+      { method: 'POST', body: JSON.stringify({ correos }) }, 240_000);
   }
 
   /** Descarga el archivo (binario) y lo entrega al navegador con su nombre. */
