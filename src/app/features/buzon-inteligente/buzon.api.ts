@@ -1878,6 +1878,34 @@ export class BuzonApi {
     );
   }
 
+  /** .zip con la copia exacta (.eml) de hasta 100 correos del buzón, para la batería
+   *  de pruebas del laboratorio. Sin demo: exige el backend y el buzón conectado. */
+  async descargarCorreosEml(buzon: Pick<Buzon, 'id' | 'nombre'>, correos: { nombre: string; internet_message_id: string }[], archivo: string): Promise<void> {
+    const token = await this.auth.getAccessToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const base = environment.apiUrl.replace(/\/+$/, '');
+    const resp = await fetch(`${base}${BASE}/buzones/${buzon.id}/correos-eml`, { method: 'POST', headers, body: JSON.stringify({ correos }) });
+    if (!resp.ok) {
+      let detalle = `HTTP ${resp.status} al descargar los correos`;
+      try {
+        const d = ((await resp.json()) as { detail?: unknown }).detail;
+        if (typeof d === 'string') detalle = d;
+      } catch {
+        /* cuerpo no JSON */
+      }
+      throw new Error(detalle);
+    }
+    const url = URL.createObjectURL(await resp.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = archivo;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   /** Descarga el archivo (binario) y lo entrega al navegador con su nombre. */
   async descargarArchivo(archivo: Pick<ArchivoCorreo, 'id' | 'nombre'>): Promise<void> {
     let blob: Blob;

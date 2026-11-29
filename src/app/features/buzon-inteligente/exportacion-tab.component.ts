@@ -13,6 +13,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { AlmaLoaderComponent } from '../../shared/components/alma-loader.component';
 import { Buzon, BuzonApi, BuzonUpdate, Categoria } from './buzon.api';
 import { referenciaPac, tablaJson } from './buzon-exportacion';
+import { DescargarEmlComponent } from './descargar-eml.component';
 import { ExportacionEstado, ProcesoUI, conArchivo } from './exportacion-estado';
 import { ModuloEstadoComponent } from './modulo-estado.component';
 import { HojaVistaComponent, PlantillaBuilderComponent } from './plantilla-builder.component';
@@ -31,7 +32,7 @@ export function entregaDe(b: Buzon): EntregaExp {
 
 @Component({
   selector: 'alma-exportacion-tab',
-  imports: [LucideAngularModule, AlmaLoaderComponent, SalidasProcesoComponent, PlantillaBuilderComponent, HojaVistaComponent, ModuloEstadoComponent],
+  imports: [LucideAngularModule, AlmaLoaderComponent, SalidasProcesoComponent, PlantillaBuilderComponent, HojaVistaComponent, ModuloEstadoComponent, DescargarEmlComponent],
   styleUrls: ['./buzon-proto.css'],
   styles: [':host { display: grid; gap: 16px; }'],
   template: `
@@ -143,6 +144,10 @@ export function entregaDe(b: Buzon): EntregaExp {
       } @else if (s) {
         <div class="glass r-2xl" style="padding:16px"><p class="sm muted">«{{ s.nombre }}» no genera archivo para sus etiquetas.</p></div>
       }
+    }
+
+    @if (puede()) {
+      <alma-descargar-eml [buzon]="buzon()" />
     }
 
     <!-- mRef: ejemplo de referencia (solo lectura, datos ficticios) -->
