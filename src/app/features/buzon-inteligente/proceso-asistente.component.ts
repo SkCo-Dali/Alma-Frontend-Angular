@@ -23,6 +23,12 @@ const ESTADO: Record<DatoPropuesto['estado'], { texto: string; clase: string }> 
   quitar: { texto: 'Ya no está en el texto', clase: 'b-rose' },
 };
 
+/** Descripción de la etiqueta = primera parte del texto. El backend rechaza `<` y `>` en ese
+ *  campo (pentest): textos como «a nombre de <PERSONA>» no se podían guardar. Van como ‹ ›. */
+function descripcionEtiqueta(texto: string): string {
+  return primerParrafo(texto).replace(/</g, '‹').replace(/>/g, '›').slice(0, 2000);
+}
+
 /** «4X1000 Bancolombia» → 4X1000_BANCOLOMBIA (clave del proceso y de su etiqueta). */
 function claveProceso(nombre: string): string {
   return nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
@@ -518,12 +524,16 @@ export class ProcesoAsistenteComponent implements OnInit {
       const existentes = this.etiquetasProceso();
       // Las etiquetas que ya tiene se reenvían tal cual (con sus condiciones, aunque sean compuestas);
       // la que se renombra lleva `original`: el backend conserva su id, acciones e historial.
+      // Su descripción sale del texto actual (sin < >): la guardada podía traerlos (cargada por SQL)
+      // y el backend la rechazaba, así que el proceso no se podía guardar.
+      const desc = descripcionEtiqueta(this.texto);
       const etiquetas: ProcesoCompletoIn['etiquetas'] = existentes.length
         ? existentes.map((c) => ({
             clave: renombra && c.clave === anterior ? clave : c.clave, ...(renombra && c.clave === anterior ? { original: anterior } : {}),
-            nombre: c.nombre, descripcion: c.descripcion, criterio: c.criterio ?? 'ia', condicion: c.condicion ?? null, origen: c.origen ?? 'user',
+            nombre: c.nombre, descripcion: desc || c.descripcion.replace(/</g, '‹').replace(/>/g, '›') || c.nombre,
+            criterio: c.criterio ?? 'ia', condicion: c.condicion ?? null, origen: c.origen ?? 'user',
           }))
-        : [{ clave, nombre: this.nombre.trim(), descripcion: primerParrafo(this.texto).slice(0, 2000) || this.nombre.trim(), criterio: 'ia', origen: 'user' }];
+        : [{ clave, nombre: this.nombre.trim(), descripcion: desc || this.nombre.trim(), criterio: 'ia', origen: 'user' }];
       const g = await this.api.guardarProcesoCompleto(this.buzon().id, {
         original: this.claveGuardada(),
         proceso: {
