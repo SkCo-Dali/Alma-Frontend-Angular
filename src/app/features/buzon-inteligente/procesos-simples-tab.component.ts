@@ -25,7 +25,9 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
                    display: flex; align-items: center; justify-content: space-between; gap: 12px;
                    padding: 6px 10px 6px 14px; border-radius: 12px; border: 1px solid var(--border);
                    background: color-mix(in srgb, var(--card) 97%, transparent); backdrop-filter: blur(12px); }
-     .barra-fam .todo { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }`,
+     .barra-fam .todo { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none;
+                        color: inherit; font: inherit; font-size: 0.78rem; font-weight: 600; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+     .barra-fam .todo:hover { background: var(--sunken); }`,
   ],
   template: `
     @if (cargando()) {
@@ -65,16 +67,27 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
           </div>
         </div>
       } @else {
-        @if (secciones().familias.length > 1) {
-          <nav class="barra-fam" aria-label="Familias de procesos">
+        @if (secciones().familias.length + secciones().sueltos.length > 1) {
+          <nav class="barra-fam" aria-label="Familias y procesos">
             <div class="row xs" style="gap:4px 12px;flex-wrap:wrap;min-width:0">
-              <span class="muted row" style="gap:4px;flex-wrap:nowrap"><lucide-icon name="layers" [size]="12" /> Familias:</span>
-              @for (f of secciones().familias; track f.nombre) {
-                <button type="button" class="linkbtn xs" (click)="irAFamilia(f.nombre)">{{ f.nombre }}</button>
+              @if (secciones().familias.length) {
+                <span class="muted row" style="gap:4px;flex-wrap:nowrap"><lucide-icon name="layers" [size]="12" /> Familias:</span>
+                @for (f of secciones().familias; track f.nombre) {
+                  <button type="button" class="linkbtn xs" (click)="irAFamilia(f.nombre)">{{ f.nombre }}</button>
+                }
+              }
+              @if (secciones().sueltos.length) {
+                <span class="muted">{{ secciones().familias.length ? '· Sin familia:' : 'Procesos:' }}</span>
+                @for (p of secciones().sueltos; track p.id) {
+                  <button type="button" class="linkbtn xs" (click)="irAProceso(p.clave)">{{ p.nombre }}</button>
+                }
               }
             </div>
-            <button type="button" class="btn ghost sm todo" (click)="alternarTodas()">
-              <lucide-icon name="chevrons-up-down" [size]="13" /> {{ todasPlegadas() ? 'Expandir todo' : 'Contraer todo' }}</button>
+            @if (secciones().familias.length) {
+              <!-- Botón propio: «btn ghost» tiene ancho fijo de ícono (32 px) y el texto se salía. -->
+              <button type="button" class="todo" (click)="alternarTodas()">
+                <lucide-icon name="chevrons-up-down" [size]="13" /> {{ todasPlegadas() ? 'Expandir todo' : 'Contraer todo' }}</button>
+            }
           </nav>
         }
         @for (f of secciones().familias; track f.nombre) {
@@ -142,7 +155,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
     }
 
     <ng-template #ficha let-p>
-        <article class="glass r-2xl stack" style="padding:14px;gap:8px" [style.opacity]="p.activo ? 1 : 0.6">
+        <article class="glass r-2xl stack" style="padding:14px;gap:8px;scroll-margin-top:56px" [style.opacity]="p.activo ? 1 : 0.6" [id]="'proc-' + p.clave">
           <div class="row" style="flex-wrap:nowrap;gap:10px;align-items:flex-start">
             <span style="width:5px;height:30px;border-radius:999px;flex:none" [style.background]="p.color || 'var(--primary)'"></span>
             <div style="flex:1;min-width:0">
@@ -294,6 +307,11 @@ export class ProcesosSimplesTabComponent implements OnInit {
   }
 
   /** Salta a una familia desde la barra fija (y la abre si estaba plegada). */
+  /** Salta a un proceso sin familia desde la barra fija. */
+  protected irAProceso(clave: string): void {
+    document.getElementById('proc-' + clave)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   protected irAFamilia(nombre: string): void {
     this.plegadas.update((s) => {
       const n = new Set(s);
