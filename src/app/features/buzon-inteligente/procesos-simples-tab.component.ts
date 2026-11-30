@@ -20,11 +20,12 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
   styleUrls: ['./buzon-proto.css'],
   styles: [
     // Barra de familias: queda fija arriba al hacer scroll, discreta, para saltar o plegar.
-    // top negativo = el padding superior de main.nova-pagina: así queda pegada al encabezado
-    // y el contenido no se ve pasar por encima de ella.
-    `.barra-fam { position: sticky; top: calc(-1 * var(--barra-fam-pad, 32px)); z-index: 5; box-shadow: 0 6px 12px -10px rgb(0 0 0 / 0.35); display: flex; align-items: center; justify-content: space-between; gap: 8px;
-                   padding: 4px 6px 4px 12px; border-radius: 999px; border: 1px solid var(--border);
-                   background: color-mix(in srgb, var(--card) 97%, transparent); backdrop-filter: blur(12px); }`,
+    // top: 0 (no negativo): con un desplazamiento se escondía en parte bajo el encabezado.
+    `.barra-fam { position: sticky; top: 0; z-index: 5; box-shadow: 0 6px 12px -10px rgb(0 0 0 / 0.35);
+                   display: flex; align-items: center; justify-content: space-between; gap: 12px;
+                   padding: 6px 10px 6px 14px; border-radius: 12px; border: 1px solid var(--border);
+                   background: color-mix(in srgb, var(--card) 97%, transparent); backdrop-filter: blur(12px); }
+     .barra-fam .todo { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }`,
   ],
   template: `
     @if (cargando()) {
@@ -72,8 +73,8 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
                 <button type="button" class="linkbtn xs" (click)="irAFamilia(f.nombre)">{{ f.nombre }}</button>
               }
             </div>
-            <button type="button" class="btn ghost sm" style="flex:none" (click)="alternarTodas()">
-              <lucide-icon name="chevrons-up-down" [size]="13" /> {{ todasPlegadas() ? 'Expandir familias' : 'Contraer familias' }}</button>
+            <button type="button" class="btn ghost sm todo" (click)="alternarTodas()">
+              <lucide-icon name="chevrons-up-down" [size]="13" /> {{ todasPlegadas() ? 'Expandir todo' : 'Contraer todo' }}</button>
           </nav>
         }
         @for (f of secciones().familias; track f.nombre) {
