@@ -1,36 +1,27 @@
-// Asistente de procesos «simples» (095): un proceso = un prompt + casillas. Es el MISMO
-// para crear y para editar (prototipo aprobado: prototipos/asistente-proceso.html): una
-// pregunta por pantalla; al editar llega lleno, con los pasos ✓ y salto libre, y cambiar
-// un paso no reescribe los demás. El prompt se guarda TAL CUAL (sin «Analizar con Nova»)
-// y el analista no ve JSON ni «datos a extraer»: cada casilla declara el dato que copia la IA.
+// Asistente de procesos «simples» (095): un proceso = un prompt. Es el MISMO para crear y
+// para editar: una pregunta por pantalla; al editar llega lleno, con los pasos ✓ y salto
+// libre. El prompt se guarda TAL CUAL. Lo que debe cumplir va escrito en el texto. Los datos
+// a extraer (asignación y exportación) también salen del texto: el paso «Datos que saca»
+// muestra qué entendió Nova frente a los actuales y la persona confirma; nunca se renombra
+// ni se borra un dato sin decirlo (2026-11-29: reemplaza las casillas de «Qué revisar»).
 
 import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
 import { aGrupoIn } from './buzon-asignacion';
-import { Buzon, BuzonApi, Categoria, Grupo, Proceso, ProcesoCompletoIn } from './buzon.api';
-import {
-  Casilla,
-  FRASES,
-  OPERADORES_SI,
-  SUGERENCIAS_DATOS,
-  SUGERENCIAS_DOCS,
-  TipoFrase,
-  aRevision,
-  comoAuto,
-  datosUsados,
-  deRevision,
-  errorCasilla,
-  frase,
-  nuevaCasilla,
-  primerParrafo,
-  repetidasEnTexto,
-  textoCasilla,
-} from './buzon-casillas';
+import { Buzon, BuzonApi, CampoProceso, Categoria, DatoPropuesto, DatosPropuestos, Grupo, Proceso, ProcesoCompletoIn } from './buzon.api';
+import { primerParrafo } from './buzon-casillas';
 import { PruebaCorreoComponent } from './prueba-correo.component';
 
-const PASOS = ['Nombre', 'Cómo se reconoce', 'Qué revisar', 'A dónde va', 'Probar', 'Publicar'];
+const PASOS = ['Nombre', 'Cómo se reconoce', 'Datos que saca', 'A dónde va', 'Probar', 'Publicar'];
+
+const ESTADO: Record<DatoPropuesto['estado'], { texto: string; clase: string }> = {
+  agregar: { texto: 'Nuevo', clase: 'b-emerald' },
+  cambia: { texto: 'Cambia lo que copia', clase: 'b-amber' },
+  igual: { texto: 'Sin cambio', clase: 'b-slate' },
+  quitar: { texto: 'Ya no está en el texto', clase: 'b-rose' },
+};
 
 /** «4X1000 Bancolombia» → 4X1000_BANCOLOMBIA (clave del proceso y de su etiqueta). */
 function claveProceso(nombre: string): string {
@@ -115,113 +106,56 @@ export function destinoGrupo(g: Grupo): string {
               <span class="xxs muted">{{ texto.length.toLocaleString('es-CO') }} letras · se guarda tal cual, sin cambiarle nada</span>
             </div>
             <p class="note b-sky"><lucide-icon name="info" [size]="13" />
-              <span>Aquí solo va qué es el caso. Lo que debe cumplir (dígitos, fechas, que coincida) se marca en el siguiente paso.</span></p>
+              <span>Escribe también <b>qué tiene que cumplir para salir solo</b> (por ejemplo: la cuenta tiene 11 dígitos, la carta es de hoy; si no se cumple, va a Validar) y <b>qué datos debe sacar</b> (por ejemplo: el código PC, el NIT y la lista de afiliados con su valor). En el siguiente paso ves qué datos entendió Nova.</span></p>
             @if (primero()) {
               <div class="sunk r-xl" style="padding:8px 12px">
                 <p class="xxs muted b">Con esta primera parte Nova elige el proceso:</p>
                 <p class="xs">{{ primero() }}</p>
               </div>
             }
-            @if (repetidas().length) {
-              <p class="note b-amber"><lucide-icon name="alert-triangle" [size]="13" />
-                <span>Tu texto también pide «{{ repetidas().join('», «') }}», y eso ya lo revisa una casilla. Puedes quitarlo del texto para que no se decida dos veces.</span></p>
-            }
           }
           @case (2) {
-            <p class="q">¿Qué tiene que cumplir para salir solo?</p>
-            <p class="xs muted">Marca lo que Nova debe revisar siempre. Si algo no se cumple, el correo va a Validar con esa frase.</p>
-            @for (c of casillas; track $index; let i = $index) {
-              <div class="casilla" [class.off]="!c.activa">
-                <input type="checkbox" [(ngModel)]="c.activa" (ngModelChange)="cambio()" [attr.aria-label]="'Revisar: ' + textoCasilla(c)" />
-                <span class="sm" style="flex:1;min-width:0">{{ textoCasilla(c) }}
-                  @if (c.tipo === 'otra') { <span class="badge b-slate" title="Se creó fuera del asistente: solo se puede activar o quitar">Hecha aparte</span> }</span>
-                @if (c.tipo !== 'otra') {
-                  <button type="button" class="btn ghost" (click)="editar(i)" [attr.aria-label]="'Editar ' + textoCasilla(c)"><lucide-icon name="pencil" [size]="13" /></button>
-                }
-                <button type="button" class="btn ghost danger" (click)="quitar(i)" [attr.aria-label]="'Quitar ' + textoCasilla(c)"><lucide-icon name="x" [size]="13" /></button>
-              </div>
-            } @empty {
-              @if (!ed) { <p class="xs muted">Todavía no hay casillas: sin ellas, el correo sale solo cuando la IA está segura.</p> }
-            }
-
-            @if (ed; as e) {
-              <div class="sunk r-xl stack" style="padding:12px;gap:10px">
-                @if (!elegida) {
-                  <p class="sm b">¿Qué quieres que revise Nova?</p>
-                  <div class="g2">
-                    @for (f of frases; track f.tipo) {
-                      <button type="button" class="optcard" (click)="elegir(f.tipo)">
-                        <span class="sm b">{{ f.molde }}</span><span class="xs muted">{{ f.ejemplo }}</span>
-                      </button>
-                    }
-                  </div>
-                } @else {
-                  @if (e.tipo !== 'firmada') {
-                    <div class="g2">
-                      <label class="fld"><span class="label">{{ e.tipo === 'fecha' ? 'La fecha' : 'El dato' }}</span>
-                        <input class="input" list="pa-datos" [(ngModel)]="e.dato" [placeholder]="e.tipo === 'fecha' ? 'la fecha de la carta' : 'la cuenta del cliente'" /></label>
-                      @switch (e.tipo) {
-                        @case ('digitos') { <label class="fld"><span class="label">¿Cuántos dígitos?</span><input class="input" inputmode="numeric" [(ngModel)]="e.numero" placeholder="11" /></label> }
-                        @case ('fecha') { <label class="fld"><span class="label">¿Cuántos días hacia atrás? (0 = solo hoy, 1 = hoy o ayer)</span><input class="input" inputmode="numeric" [(ngModel)]="e.numero" placeholder="1" /></label> }
-                        @case ('empieza') { <label class="fld"><span class="label">¿Con qué números empieza?</span><input class="input" inputmode="numeric" [(ngModel)]="e.numero" placeholder="10000" /></label> }
-                        @case ('distintos') { <label class="fld"><span class="label">¿Distinto de qué otro dato?</span><input class="input" list="pa-datos" [(ngModel)]="e.datoB" placeholder="la cuenta de Skandia" /></label> }
-                        @case ('no_permitido') { <label class="fld"><span class="label">¿Qué valor no se permite?</span><input class="input" [(ngModel)]="e.valor" placeholder="Bancolombia" /></label> }
-                      }
-                    </div>
-                    @if (e.tipo === 'iguales') {
-                      <div class="g2">
-                        <label class="fld"><span class="label">En este documento…</span><input class="input" list="pa-docs" [(ngModel)]="e.docA" placeholder="la carta" /></label>
-                        <label class="fld"><span class="label">…y en este otro</span><input class="input" list="pa-docs" [(ngModel)]="e.docB" placeholder="el certificado" /></label>
-                      </div>
-                    }
-                  } @else {
-                    <p class="xs muted">Nova mira el espacio de la firma de la carta. Si solo tiene el texto y no puede ver la firma, no lo cuenta como falla.</p>
-                  }
-                  <div class="stack" style="gap:2px">
-                    <p class="xs">Así se verá: <b>«{{ textoCasilla(e) }}»</b></p>
-                    <p class="xxs muted">Si no se cumple, va a Validar con: «No se cumple: {{ frase(e) }}».</p>
-                  </div>
-                  <details>
-                    <summary class="xs muted" style="cursor:pointer">Avanzado</summary>
-                    <div class="stack" style="gap:8px;margin-top:8px">
-                      <div class="row" style="gap:6px">
-                        <span class="xs">Solo cuando</span>
-                        <input class="input sm" style="max-width:200px" list="pa-datos" [ngModel]="e.si?.dato ?? ''" (ngModelChange)="siDato(e, $event)" placeholder="el banco" aria-label="Dato de «Solo cuando»" />
-                        @if (e.si) {
-                          <select class="input sm" style="width:auto" [(ngModel)]="e.si.op" aria-label="Condición">
-                            @for (o of operadoresSi; track o.op) { <option [value]="o.op">{{ o.texto }}</option> }
-                          </select>
-                          @if (conValor(e)) { <input class="input sm" style="max-width:200px" [(ngModel)]="e.si.valor" [placeholder]="e.si.op === 'en' ? 'valor1, valor2' : 'valor'" aria-label="Valor de «Solo cuando»" /> }
-                        }
-                      </div>
-                      @if (e.tipo === 'iguales') {
-                        <label class="row xs" style="gap:6px">Comparar
-                          <select class="input sm" style="width:auto" [(ngModel)]="e.como" aria-label="Cómo comparar">
-                            <option value="">automático ({{ comoTexto(comoAuto(e.dato)) }})</option>
-                            <option value="numero">como número</option>
-                            <option value="texto">como texto</option>
-                            <option value="palabras">por palabras, en cualquier orden</option>
-                          </select>
-                        </label>
-                      }
-                    </div>
-                  </details>
-                  @if (errorEd()) { <p class="xs" style="color:var(--rose)">{{ errorEd() }}</p> }
-                }
-                <div class="row" style="justify-content:flex-end">
-                  <button type="button" class="btn outline sm" (click)="cancelarEd()">Cancelar</button>
-                  @if (elegida) { <button type="button" class="btn primary sm" (click)="listoEd()"><lucide-icon name="check" [size]="13" /> Listo</button> }
-                </div>
-              </div>
+            <p class="q">Datos que saca de cada correo</p>
+            <p class="xs muted">Salen de lo que escribiste en «Cómo se reconoce». Nova los usa para asignar y exportar. Para cambiarlos, cambia el texto y vuelve a este paso.</p>
+            @if (analizando()) {
+              <p class="xs muted row" style="gap:6px"><lucide-icon name="loader-2" [size]="13" class="animate-spin" /> Nova está leyendo el texto…</p>
             } @else {
-              <button type="button" class="btn outline sm" style="justify-self:start" (click)="agregar()"><lucide-icon name="plus" [size]="13" /> Agregar revisión</button>
+              @if (propuesta(); as pr) {
+                @if (pr.sin_datos_en_texto) {
+                  <p class="note b-sky"><lucide-icon name="info" [size]="13" />
+                    <span>{{ datos.length ? 'Tu texto no menciona datos: se quedan los de ahora.' : 'Este proceso solo etiqueta: no saca datos.' }}</span></p>
+                }
+                @for (d of pr.datos; track d.clave) {
+                  <div class="casilla" style="align-items:flex-start">
+                    <div style="flex:1;min-width:0" class="stack" [style.gap.px]="2">
+                      <p class="sm"><span class="key">{{ d.clave }}</span> <span class="badge {{ estado[d.estado].clase }}">{{ estado[d.estado].texto }}</span></p>
+                      <p class="xs muted">{{ d.dato.descripcion }}</p>
+                      @if (d.antes) { <p class="xxs muted">Antes copiaba: {{ d.antes }}</p> }
+                      @if (d.dato.campos?.length) { <p class="xxs muted">Columnas: {{ d.dato.campos!.join(', ') }}</p> }
+                      @for (u of d.usos; track u) {
+                        <p class="xxs row" style="gap:4px;flex-wrap:nowrap" [style.color]="d.estado === 'quitar' ? 'var(--rose)' : null"><lucide-icon name="link" [size]="11" /> {{ u }}</p>
+                      }
+                    </div>
+                    @if (d.estado !== 'igual') {
+                      <label class="row xs" style="gap:6px;flex:none">
+                        <input type="checkbox" [checked]="decision().has(d.clave)" (change)="alternar(d.clave)" />
+                        {{ d.estado === 'quitar' ? 'Quitarlo' : 'Aceptar' }}</label>
+                    }
+                  </div>
+                }
+                @if (quitaUsado()) {
+                  <p class="note b-amber"><lucide-icon name="alert-triangle" [size]="13" />
+                    <span>Vas a quitar un dato que Nova usa (en rojo). Si lo quitas, eso deja de funcionar.</span></p>
+                }
+              } @else {
+                @for (c of datos; track c.clave) {
+                  <div class="casilla"><span class="key">{{ c.clave }}</span><span class="xs muted" style="flex:1;min-width:0">{{ c.descripcion }}</span></div>
+                } @empty {
+                  <p class="xs muted">Este proceso solo etiqueta: no saca datos.</p>
+                }
+              }
+              <button type="button" class="linkbtn xs row" style="justify-self:start;gap:4px" (click)="leerDatos()"><lucide-icon name="refresh-cw" [size]="12" /> Volver a leer el texto</button>
             }
-            @if (repetidas().length) {
-              <p class="note b-amber"><lucide-icon name="alert-triangle" [size]="13" />
-                <span>Tu texto del paso 2 también pide «{{ repetidas().join('», «') }}». Lo revisa una casilla: puedes quitarlo del texto.</span></p>
-            }
-            <datalist id="pa-datos">@for (d of sugerenciasDatos(); track d) { <option [value]="d"></option> }</datalist>
-            <datalist id="pa-docs">@for (d of sugerenciasDocs; track d) { <option [value]="d"></option> }</datalist>
           }
           @case (3) {
             <p class="q">¿A dónde va cuando sale solo?</p>
@@ -262,9 +196,8 @@ export function destinoGrupo(g: Grupo): string {
                 <p class="sm"><b>{{ nombre || '(sin nombre)' }}</b> <span class="key">{{ etiquetaFinal() }}</span>
                   @if (familia.trim()) { <span class="badge b-slate"><lucide-icon name="layers" [size]="12" /> {{ familia.trim() }}</span> }</p>
                 <p class="xs"><span class="muted">Se reconoce:</span> {{ resumenTexto() }}</p>
-                <div class="xs"><span class="muted">Revisa:</span>
-                  @for (c of activas(); track $index) { <div>☑ {{ textoCasilla(c) }}</div> } @empty { nada; sale solo cuando la IA está segura. }
-                </div>
+                <p class="xs"><span class="muted">Datos:</span>
+                  @for (c of camposFinales(); track c.clave) { <span class="key">{{ c.clave }}</span> } @empty { ninguno (solo etiqueta) }</p>
                 <p class="xs"><span class="muted">Va a:</span> {{ destinoElegido() }}</p>
                 @if (probado()) {
                   <p class="xs" style="color:var(--emerald)"><lucide-icon name="check" [size]="12" /> Probado con un correo</p>
@@ -326,28 +259,22 @@ export class ProcesoAsistenteComponent implements OnInit {
   readonly probo = output<string>();
 
   protected readonly pasos = PASOS;
-  protected readonly frases = FRASES;
-  protected readonly operadoresSi = OPERADORES_SI;
-  protected readonly sugerenciasDocs = SUGERENCIAS_DOCS;
-  protected readonly textoCasilla = textoCasilla;
-  protected readonly frase = frase;
-  protected readonly comoAuto = comoAuto;
+  protected readonly estado = ESTADO;
   protected readonly destinoGrupo = destinoGrupo;
 
   // Lo que se edita va en propiedades simples con ngModel; cada cambio marca «sucio».
   protected nombre = '';
   protected familia = '';
   protected texto = '';
-  protected casillas: Casilla[] = [];
+  /** Datos a extraer de ahora (los guardados); la propuesta del texto se aplica sobre ellos. */
+  protected datos: CampoProceso[] = [];
+  /** Texto con el que se leyó la propuesta: si cambia, se vuelve a leer al entrar al paso 3. */
+  private leido = '';
   protected grupoId = '';
   private grupoInicial = '';
   /** «Cambiar la etiqueta» (solo al editar): renombra el proceso y su etiqueta juntos. */
   protected cambiandoEt = false;
   protected nuevaEtiqueta = '';
-  /** Casilla abierta en el editor (copia) y su posición; -1 = nueva. */
-  protected ed: Casilla | null = null;
-  protected elegida = false;
-  private edIdx = -1;
 
   protected readonly paso = signal(0);
   protected readonly hechos = signal<Set<number>>(new Set());
@@ -357,7 +284,10 @@ export class ProcesoAsistenteComponent implements OnInit {
   protected readonly publicando = signal(false);
   protected readonly publicado = signal(false);
   protected readonly error = signal('');
-  protected readonly errorEd = signal('');
+  protected readonly analizando = signal(false);
+  protected readonly propuesta = signal<DatosPropuestos | null>(null);
+  /** Claves aceptadas: agregar y cambiar vienen marcadas; quitar, no (el dato se queda si no se marca). */
+  protected readonly decision = signal<Set<string>>(new Set());
   /** Clave con la que quedó guardado (null = aún no existe en el borrador). */
   protected readonly claveGuardada = signal<string | null>(null);
   private readonly guardadoProc = signal<Proceso | null>(null);
@@ -379,20 +309,25 @@ export class ProcesoAsistenteComponent implements OnInit {
   /** Se está cambiando a una clave distinta de la actual. */
   private readonly renombra = computed(() => (this.version(), this.cambiandoEt && !!this.etiquetaFinal() && this.etiquetaFinal() !== this.etiqueta()));
   protected readonly primero = computed(() => (this.version(), primerParrafo(this.texto)));
-  protected readonly repetidas = computed(() => (this.version(), repetidasEnTexto(this.texto, this.casillas)));
-  protected readonly sugerenciasDatos = computed(() => (this.version(), [...new Set([...datosUsados(this.casillas), ...SUGERENCIAS_DATOS])]));
-  /** Clave del dato → cómo lo llama el analista, para mostrar lo que copió la IA al probar. */
-  protected readonly nombresDatos = computed(() => {
+  /** Los datos como quedan con lo aceptado de la propuesta (si no hubo propuesta, los de ahora). */
+  protected readonly camposFinales = computed<CampoProceso[]>(() => {
     this.version();
-    const m: Record<string, string> = {};
-    for (const c of this.casillas) {
-      for (const d of aRevision(c).datos ?? []) {
-        m[d.clave] = d.clave === 'carta_firmada' ? 'la carta está firmada' : d.descripcion.replace(/,\s*(tal como aparece|la fecha IMPRESA)[\s\S]*$/, '').toLowerCase();
-      }
+    const pr = this.propuesta();
+    if (!pr) return this.datos;
+    const dec = this.decision();
+    const por = new Map(pr.datos.map((d) => [d.clave, d]));
+    const res: CampoProceso[] = [];
+    for (const c of this.datos) {
+      const d = por.get(c.clave);
+      if (d?.estado === 'quitar' && dec.has(c.clave)) continue;
+      res.push(d?.estado === 'cambia' && dec.has(c.clave) ? d.dato : c);
     }
-    return m;
+    for (const d of pr.datos) if (d.estado === 'agregar' && dec.has(d.clave)) res.push(d.dato);
+    return res;
   });
-  protected readonly activas = computed(() => (this.version(), this.casillas.filter((c) => c.activa)));
+  protected readonly quitaUsado = computed(() => !!this.propuesta()?.datos.some((d) => d.estado === 'quitar' && d.usos.length && this.decision().has(d.clave)));
+  /** Clave del dato → qué copia, para mostrar lo que sacó la IA al probar. */
+  protected readonly nombresDatos = computed(() => Object.fromEntries(this.camposFinales().map((c) => [c.clave, (c.descripcion || c.clave).toLowerCase()])));
   /** Familias que ya existen, para escribir la misma (sin duplicarla con otra ortografía). */
   protected readonly familias = computed(() => [...new Set(this.procesos().map((p) => (p.familia ?? '').trim()).filter(Boolean))].sort());
 
@@ -405,7 +340,8 @@ export class ProcesoAsistenteComponent implements OnInit {
       this.nombre = p.nombre;
       this.familia = p.familia ?? '';
       this.texto = p.reglas ?? '';
-      this.casillas = (p.revisiones ?? []).map(deRevision);
+      this.datos = [...(p.campos_extraer ?? [])];
+      this.leido = this.texto;
       const et = this.etiquetasProceso().map((c) => c.clave);
       this.grupoId = this.grupoInicial = this.grupos().find((g) => g.etiquetas.some((e) => et.includes(e)))?.id ?? '';
       this.claveGuardada.set(p.clave);
@@ -449,6 +385,7 @@ export class ProcesoAsistenteComponent implements OnInit {
     if (!this.puedeIr(i) || this.ocupado()) return;
     this.error.set('');
     this.paso.set(i);
+    this.alEntrarADatos();
   }
 
   protected atras(): void {
@@ -464,6 +401,40 @@ export class ProcesoAsistenteComponent implements OnInit {
     this.error.set('');
     this.hechos.update((s) => new Set(s).add(this.paso()));
     this.paso.update((p) => Math.min(p + 1, PASOS.length - 1));
+    this.alEntrarADatos();
+  }
+
+  /** Al llegar al paso 3 con un texto distinto del que se leyó, Nova lo vuelve a leer. */
+  private alEntrarADatos(): void {
+    if (this.paso() === 2 && this.texto.trim() !== this.leido.trim()) void this.leerDatos();
+  }
+
+  protected async leerDatos(): Promise<void> {
+    if (this.texto.trim().length < 20 || this.analizando()) return;
+    this.analizando.set(true);
+    this.error.set('');
+    try {
+      const r = await this.api.datosPropuestos(this.buzon().id, this.texto, this.base()?.id ?? null);
+      this.propuesta.set(r);
+      this.decision.set(new Set(r.datos.filter((d) => d.estado === 'agregar' || d.estado === 'cambia').map((d) => d.clave)));
+      if (r.datos.some((d) => d.estado !== 'igual')) this.cambio();
+    } catch (e) {
+      this.propuesta.set(null);
+      this.error.set(`Nova no pudo leer los datos del texto (${e instanceof Error ? e.message : String(e)}). Puedes seguir: se conservan los datos de ahora.`);
+    } finally {
+      this.leido = this.texto;
+      this.analizando.set(false);
+    }
+  }
+
+  protected alternar(clave: string): void {
+    this.decision.update((s) => {
+      const n = new Set(s);
+      if (n.has(clave)) n.delete(clave);
+      else n.add(clave);
+      return n;
+    });
+    this.cambio();
   }
 
   private errorPaso(i: number): string {
@@ -483,68 +454,8 @@ export class ProcesoAsistenteComponent implements OnInit {
       }
     }
     if (i === 1 && this.texto.trim().length < 20) return 'Escribe cómo se reconoce el caso (al menos una frase).';
-    if (i === 2 && this.ed) return 'Termina o cancela la revisión que estás editando.';
+    if (i === 2 && this.analizando()) return 'Espera a que Nova termine de leer el texto.';
     return '';
-  }
-
-  // ── Casillas (paso 3) ──
-  protected agregar(): void {
-    this.ed = nuevaCasilla('digitos');
-    this.elegida = false;
-    this.edIdx = -1;
-    this.errorEd.set('');
-  }
-
-  protected elegir(t: TipoFrase): void {
-    if (!this.ed) return;
-    this.ed = { ...nuevaCasilla(t), dato: this.ed.dato };
-    this.elegida = true;
-  }
-
-  protected editar(i: number): void {
-    this.ed = { ...this.casillas[i], si: this.casillas[i].si ? { ...this.casillas[i].si! } : null };
-    this.elegida = true;
-    this.edIdx = i;
-    this.errorEd.set('');
-  }
-
-  protected cancelarEd(): void {
-    this.ed = null;
-    this.errorEd.set('');
-  }
-
-  protected listoEd(): void {
-    const e = this.ed;
-    if (!e) return;
-    if (e.si && !e.si.dato.trim()) e.si = null;
-    const err = errorCasilla(e);
-    if (err) {
-      this.errorEd.set(err);
-      return;
-    }
-    const c: Casilla = { ...e, editada: true };
-    if (this.edIdx < 0) this.casillas = [...this.casillas, c];
-    else this.casillas = this.casillas.map((x, j) => (j === this.edIdx ? c : x));
-    this.ed = null;
-    this.errorEd.set('');
-    this.cambio();
-  }
-
-  protected quitar(i: number): void {
-    this.casillas = this.casillas.filter((_, j) => j !== i);
-    this.cambio();
-  }
-
-  protected siDato(e: Casilla, dato: string): void {
-    e.si = dato.trim() ? { dato, op: e.si?.op ?? '=', valor: e.si?.valor ?? '' } : null;
-  }
-
-  protected conValor(e: Casilla): boolean {
-    return !!e.si && !!OPERADORES_SI.find((o) => o.op === e.si!.op)?.valor;
-  }
-
-  protected comoTexto(c: string): string {
-    return ({ numero: 'como número', texto: 'como texto', palabras: 'por palabras' } as Record<string, string>)[c] ?? c;
   }
 
   // ── A dónde va (paso 4) ──
@@ -602,10 +513,11 @@ export class ProcesoAsistenteComponent implements OnInit {
         original: this.claveGuardada(),
         proceso: {
           clave, nombre: this.nombre.trim(), descripcion: b?.descripcion ?? null, exclusiones: b?.exclusiones ?? null,
-          campos_extraer: [], color: b?.color ?? null, activo: b?.activo ?? true, umbral: b?.umbral ?? null,
+          // Los datos confirmados en el paso 3 (o los de ahora): antes se mandaba [] y se borraban.
+          campos_extraer: this.camposFinales(), color: b?.color ?? null, activo: b?.activo ?? true, umbral: b?.umbral ?? null,
           causas_validar: b?.causas_validar ?? [],
           // TAL CUAL: sin recortar ni condensar.
-          reglas: this.texto, modo: 'simple', revisiones: this.casillas.map(aRevision),
+          reglas: this.texto, modo: 'simple', revisiones: b?.revisiones ?? [],
           // Misma ortografía que la familia que ya existe (sin importar mayúsculas).
           familia: this.familias().find((f) => f.toLowerCase() === this.familia.trim().toLowerCase()) ?? (this.familia.trim() || null),
         },
@@ -615,6 +527,8 @@ export class ProcesoAsistenteComponent implements OnInit {
       const grupos = renombra && this.buzon().mod_asignacion ? await this.api.listarGrupos(this.buzon().id) : this.grupos();
       await this.guardarGrupo(etiquetas[0].clave, grupos);
       this.guardadoProc.set(g);
+      this.datos = [...(g.campos_extraer ?? this.camposFinales())];
+      this.propuesta.set(null);
       this.claveGuardada.set(g.clave);
       if (renombra) {
         this.cambiandoEt = false;
