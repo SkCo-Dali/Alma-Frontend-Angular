@@ -544,7 +544,10 @@ export class ProcesoAsistenteComponent implements OnInit {
           clave, nombre: this.nombre.trim(), descripcion: b?.descripcion ?? null, exclusiones: b?.exclusiones ?? null,
           // Los datos confirmados en el paso 3 (o los de ahora): antes se mandaba [] y se borraban.
           campos_extraer: this.camposFinales(), color: b?.color ?? null, activo: b?.activo ?? true, umbral: b?.umbral ?? null,
-          causas_validar: b?.causas_validar ?? [],
+          // Sin causas de Validar guardadas aparte (venían del modelo viejo y ninguna pantalla las
+          // muestra): lo que manda a Validar va en el texto (QUE REVISAR). Algunas traían < > y el
+          // backend rechazaba el guardado (alma-backend#464).
+          causas_validar: [],
           // TAL CUAL: sin recortar ni condensar.
           reglas: this.texto, modo: 'simple', revisiones: b?.revisiones ?? [],
           // Misma ortografía que la familia que ya existe (sin importar mayúsculas).
