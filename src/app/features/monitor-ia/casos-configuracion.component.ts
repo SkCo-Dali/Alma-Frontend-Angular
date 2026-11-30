@@ -26,13 +26,24 @@ import {
 import { ETIQUETA_FLUJO, claseRespuesta, limpiarCondiciones } from './casos.domain';
 import { FiltroCondicionesComponent } from './filtro-condiciones.component';
 import { puedeConfigurarConexion } from './monitor-ia.api';
+import { PonderacionMatricesComponent } from './ponderacion-matrices.component';
+import { PonderacionQualtricsComponent } from './ponderacion-qualtrics.component';
+import { PonderacionSegmentosComponent } from './ponderacion-segmentos.component';
 import { fecha } from './monitor-ia.domain';
 
 const CLAVE = /^[A-Za-z][A-Za-z0-9_]{0,59}$/;
 
 @Component({
   selector: 'alma-casos-configuracion',
-  imports: [FormsModule, LucideAngularModule, AlmaLoaderComponent, FiltroCondicionesComponent],
+  imports: [
+    FormsModule,
+    LucideAngularModule,
+    AlmaLoaderComponent,
+    FiltroCondicionesComponent,
+    PonderacionMatricesComponent,
+    PonderacionSegmentosComponent,
+    PonderacionQualtricsComponent,
+  ],
   template: `
     <div class="space-y-4">
       <!-- Conexión con Salesforce -->
@@ -266,6 +277,29 @@ const CLAVE = /^[A-Za-z][A-Za-z0-9_]{0,59}$/;
           }
         }
       </section>
+
+      <!-- Ponderación de calidad -->
+      <section class="glass space-y-5 rounded-3xl p-5 shadow-[var(--shadow-sm)]">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-bold text-foreground">Ponderación</h2>
+            <p class="text-xs text-muted-foreground">
+              Convierte los «Si»/«No» de la IA en una nota sobre 5 con la matriz de cada flujo y segmento, y la envía a Qualtrics.
+            </p>
+          </div>
+          <nav class="inline-flex gap-1 rounded-xl bg-muted p-1" aria-label="Secciones de ponderación">
+            @for (s of seccionesPonderacion; track s.valor) {
+              <button type="button" class="h-7 rounded-lg px-3 text-xs font-medium"
+                      [class]="seccion() === s.valor ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'"
+                      [attr.aria-pressed]="seccion() === s.valor" (click)="seccion.set(s.valor)">{{ s.texto }}</button>
+            }
+          </nav>
+        </div>
+        <!-- Se ocultan en vez de destruirse: así no se pierden cambios sin guardar al pasar de una a otra. -->
+        <alma-ponderacion-matrices [class]="seccion() === 'matrices' ? 'block' : 'hidden'" />
+        <alma-ponderacion-segmentos [class]="seccion() === 'segmentos' ? 'block' : 'hidden'" />
+        <alma-ponderacion-qualtrics [class]="seccion() === 'qualtrics' ? 'block' : 'hidden'" />
+      </section>
     </div>
   `,
 })
@@ -280,6 +314,13 @@ export class CasosConfiguracionComponent {
   protected readonly flujos: Flujo[] = ['CORREO', 'CHAT'];
   protected readonly etiquetaFlujo = ETIQUETA_FLUJO;
   protected readonly claseRespuesta = claseRespuesta;
+
+  protected readonly seccionesPonderacion = [
+    { valor: 'matrices', texto: 'Matrices' },
+    { valor: 'segmentos', texto: 'Clientes o comerciales' },
+    { valor: 'qualtrics', texto: 'Qualtrics' },
+  ] as const;
+  protected readonly seccion = signal<'matrices' | 'segmentos' | 'qualtrics'>('matrices');
 
   // Conexión
   protected readonly config = signal<ConfiguracionSf | null>(null);

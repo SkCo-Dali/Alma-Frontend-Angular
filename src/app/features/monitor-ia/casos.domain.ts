@@ -1,6 +1,17 @@
 // Etiquetas y colores de los casos de Salesforce en Monitor-IA.
 
-import { Caso, CondicionFiltro, Cobertura, EstadoCampanaCasos, EstadoCaso, Flujo, Operador } from './casos.api';
+import {
+  Caso,
+  CondicionFiltro,
+  Cobertura,
+  EstadoCampanaCasos,
+  EstadoCaso,
+  EstadoQualtrics,
+  Flujo,
+  Operador,
+  Segmento,
+  TipoMatriz,
+} from './casos.api';
 import { EtiquetaEstado } from './monitor-ia.domain';
 
 const MUTED = 'bg-muted text-muted-foreground';
@@ -119,4 +130,89 @@ export function descargar(blob: Blob, nombre: string): void {
   a.download = nombre;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ── Ponderación de calidad ─────────────────────────────────────────────────
+
+export const TIPOS_MATRIZ: ReadonlyArray<{ tipo: TipoMatriz; nombre: string; corto: string; flujo: Flujo; segmento: Segmento }> = [
+  { tipo: 'correo_clientes', nombre: 'Correo electrónico clientes', corto: 'Clientes', flujo: 'CORREO', segmento: 'CLIENTES' },
+  { tipo: 'correo_comerciales', nombre: 'Correo electrónico comerciales', corto: 'Comerciales', flujo: 'CORREO', segmento: 'COMERCIALES' },
+  { tipo: 'chat_clientes', nombre: 'Chat clientes', corto: 'Clientes', flujo: 'CHAT', segmento: 'CLIENTES' },
+  { tipo: 'chat_comerciales', nombre: 'Chat comerciales', corto: 'Comerciales', flujo: 'CHAT', segmento: 'COMERCIALES' },
+];
+
+export function infoMatriz(tipo: string): { nombre: string; flujo: Flujo } {
+  const t = TIPOS_MATRIZ.find((x) => x.tipo === tipo);
+  return t ?? { nombre: tipo, flujo: tipo.startsWith('chat') ? 'CHAT' : 'CORREO' };
+}
+
+export const ETIQUETA_SEGMENTO: Record<Segmento, string> = {
+  CLIENTES: 'Clientes',
+  COMERCIALES: 'Comerciales',
+};
+
+/** Escenario de la nota; acepta el código (SIN/CON) o el texto que ya venga armado. */
+export function textoEscenario(valor: string | null | undefined): string {
+  if (!valor) return '—';
+  const v = valor.toUpperCase();
+  if (v === 'SIN') return 'Sin acompañamiento';
+  if (v === 'CON') return 'Con acompañamiento';
+  return valor;
+}
+
+/** Suma redondeada a 2 decimales (evita 4.999999 en los totales). */
+export function sumar(valores: ReadonlyArray<number>): number {
+  return Math.round(valores.reduce((s, v) => s + (Number(v) || 0), 0) * 100) / 100;
+}
+
+const NUM = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
+
+export function numero(valor: number | null | undefined, sufijo = ''): string {
+  return valor === null || valor === undefined || isNaN(Number(valor)) ? '—' : `${NUM.format(Number(valor))}${sufijo}`;
+}
+
+const ESTADO_QUALTRICS: Record<EstadoQualtrics, EtiquetaEstado> = {
+  ENVIANDO: { texto: 'Enviando', clase: AMBER, enCurso: true },
+  ENVIADO: { texto: 'Enviado', clase: SKY, enCurso: false },
+  VERIFICADO: { texto: 'Verificado', clase: GREEN, enCurso: false },
+  ERROR: { texto: 'Error', clase: RED, enCurso: false },
+  DESACTUALIZADO: { texto: 'Desactualizado', clase: AMBER, enCurso: false },
+};
+
+export function estadoQualtrics(estado: string | null | undefined): EtiquetaEstado {
+  if (!estado) return { texto: 'Sin enviar', clase: MUTED, enCurso: false };
+  return ESTADO_QUALTRICS[estado as EstadoQualtrics] ?? { texto: estado, clase: MUTED, enCurso: false };
+}
+
+export const CLASE_GRAVE = RED;
+export const CLASE_AVISO = AMBER;
+export const CLASE_OK = GREEN;
+
+/** Cambios del historial de un caso en una línea, sea cual sea la forma en que lleguen. */
+export function describirCambios(cambios: unknown): string {
+  if (cambios === null || cambios === undefined) return '';
+  if (typeof cambios === 'string') return cambios;
+  if (Array.isArray(cambios)) return cambios.map(describirCambios).filter(Boolean).join(' · ');
+  if (typeof cambios === 'object') {
+    const o = cambios as Record<string, unknown>;
+    if ('campo' in o || 'antes' in o || 'despues' in o) {
+      const valor = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : String(v));
+      return `${o['campo'] ?? o['clave'] ?? ''}: ${valor(o['antes'])} → ${valor(o['despues'])}`.trim();
+    }
+    return Object.entries(o)
+      .map(([k, v]) => {
+        if (Array.isArray(v) && v.length === 2) return `${k}: ${v[0] ?? '—'} → ${v[1] ?? '—'}`;
+        if (v && typeof v === 'object') {
+          const x = v as Record<string, unknown>;
+          return `${k}: ${x['antes'] ?? '—'} → ${x['despues'] ?? '—'}`;
+        }
+        return `${k}: ${v ?? '—'}`;
+      })
+      .join(' · ');
+  }
+  return String(cambios);
+}
+
+export function textoSegmento(segmento: string): string {
+  return ETIQUETA_SEGMENTO[segmento as Segmento] ?? segmento;
 }
