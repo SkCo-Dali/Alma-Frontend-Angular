@@ -492,6 +492,18 @@ export class ProcesoAsistenteComponent implements OnInit {
         return false;
       }
     }
+    // El texto cambió desde la última vez que Nova lo leyó (también al guardar, probar o
+    // publicar sin pasar por el paso 3): se lee antes de guardar. Si cambia algún dato
+    // (nuevo, distinto o que ya no está, p. ej. un proceso que era «solo etiqueta»), se
+    // revisa en el paso 3 antes de guardar; si no cambia nada, se guarda sin molestar.
+    if (this.texto.trim() !== this.leido.trim()) {
+      await this.leerDatos();
+      if (this.propuesta()?.datos.some((d) => d.estado !== 'igual')) {
+        this.paso.set(2);
+        this.error.set('Cambiaste el texto y eso cambia los datos que saca. Revísalos aquí y vuelve a guardar.');
+        return false;
+      }
+    }
     this.guardando.set(true);
     this.error.set('');
     try {
