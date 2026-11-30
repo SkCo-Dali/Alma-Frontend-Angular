@@ -1474,12 +1474,8 @@ export class BandejaBuzonComponent {
     return `Confianza ${this.pct(c.confianza)}: alcanza el umbral; Nova lo ejecuta en el próximo ciclo.`;
   }
 
-  /** Umbral que aplica (etiqueta → proceso → buzón), como en el worker. */
+  /** Umbral que aplica: el del buzón, como en el worker (desde 2026-11-30 no hay umbral por etiqueta ni proceso). */
   private umbralDe(c: Correo): number | null {
-    const cat = this.categorias().find((x) => x.id === c.categoria_id);
-    if (cat?.umbral_confianza != null) return cat.umbral_confianza;
-    const proc = (this.procesos()[c.buzon_id] ?? []).find((p) => p.id === cat?.proceso_id);
-    if (proc?.umbral != null) return proc.umbral;
     return this.buzones().find((x) => x.id === c.buzon_id)?.umbral_confianza ?? null;
   }
 

@@ -3,7 +3,8 @@
 // {TIPO}-{ALIAS}, descripción, carpeta vigilada), Módulos (asignación, búsqueda en
 // bases, exportación), Clasificador (agente de Foundry o prompt de Alma) e Hilos y
 // duplicados. Además, lo que Alma ya tenía y el prototipo no muestra: la conexión con
-// Microsoft. Las etiquetas (umbral, acciones en Outlook) se editan en Reglas, junto a su proceso.
+// Microsoft. La confianza mínima para salir solo es una sola, la del buzón (aquí): desde
+// 2026-11-30 Nova no usa umbrales por etiqueta ni por proceso.
 // Cada cambio se guarda al momento (PUT parcial del buzón).
 
 import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
@@ -66,7 +67,19 @@ interface CarpetaPlana {
           @if (b.tipo_cuenta === 'gen' && !b.conexion_compartida) {
             <alma-aviso-cuenta-buzon />
           }
-          <p class="note b-sky"><lucide-icon name="zap" [size]="13" /> <span>Nova ejecuta automáticamente todo lo que alcanza el umbral de confianza. Solo va a <b>Validar</b> lo que queda por debajo, lo que la IA marca para revisión humana y los posibles duplicados.</span></p>
+          <div class="sunk r-xl stack" style="padding:10px 12px;gap:6px">
+            <div class="row between" style="flex-wrap:nowrap;gap:12px">
+              <div style="min-width:0">
+                <label class="sm b" for="aj-umbral">Confianza mínima para salir solo</label>
+                <p class="xxs muted">La IA dice qué tan segura está de cada correo. Si queda por debajo de este valor, el correo va a <b>Validar</b>. Aplica a todos los procesos del buzón.</p>
+              </div>
+              <div class="row" style="gap:4px;flex:none">
+                <input class="input sm" id="aj-umbral" type="number" min="50" max="100" step="5" style="width:80px" [(ngModel)]="umbral" (change)="guardarUmbral()" />
+                <span class="sm">%</span>
+              </div>
+            </div>
+          </div>
+          <p class="note b-sky"><lucide-icon name="zap" [size]="13" /> <span>Nova ejecuta sola todo lo que alcanza esa confianza. Va a <b>Validar</b> lo que queda por debajo, lo que no cumple lo que pide el texto del proceso (la IA lo marca para revisión humana), el soporte que no se puede leer y los posibles duplicados.</span></p>
           <div class="sunk r-xl stack" style="padding:10px 12px;gap:6px">
             <div class="row between" style="flex-wrap:nowrap">
               <div style="min-width:0">
@@ -146,7 +159,7 @@ interface CarpetaPlana {
           <p class="note b-sky"><lucide-icon name="info" [size]="13" /> <span>Un correo ya registrado nunca se vuelve a procesar: se identifica por <span class="mono">internet_message_id</span>.</span></p>
         </div>
 
-        <p class="note b-sky"><lucide-icon name="tags" [size]="13" /> <span>El umbral, las acciones en Outlook y el resto de cada etiqueta se editan en <b>Reglas</b>, dentro de su proceso (lápiz junto a la etiqueta).</span></p>
+        <p class="note b-sky"><lucide-icon name="tags" [size]="13" /> <span>Cómo se reconoce cada caso, qué datos saca y a dónde va se editan en <b>Procesos</b>, con el asistente de cada proceso.</span></p>
       </div>
     </div>
 
@@ -168,6 +181,8 @@ export class AjustesTabComponent implements OnInit {
   protected descripcion = '';
   protected agenteNombre = '';
   protected ventana = 15;
+  /** Confianza mínima del buzón, en % (la única que usa Nova). */
+  protected umbral = 80;
   protected etiquetaValidar = 'Nova · Validar';
 
   protected readonly modulos = computed(() => {
@@ -191,6 +206,7 @@ export class AjustesTabComponent implements OnInit {
     this.descripcion = b.descripcion ?? '';
     this.agenteNombre = b.agente_nombre ?? '';
     this.ventana = b.ventana_hilos_dias;
+    this.umbral = Math.round((b.umbral_confianza ?? 0.8) * 100);
     this.etiquetaValidar = b.etiqueta_validar || 'Nova · Validar';
     void this.api.opciones().then((o) => this.modelos.set(o.modelos)).catch(() => undefined);
     if (b.estado_conexion === 'conectada') {
@@ -230,6 +246,12 @@ export class AjustesTabComponent implements OnInit {
     await this.guardar(m === 'mod_asignacion' && !activo ? { mod_asignacion: false, mod_bases: false } : { [m]: activo });
     const nombre = { mod_asignacion: 'asignación', mod_bases: 'búsqueda en bases', mod_exportacion: 'exportación' }[m];
     this.toast.show(activo ? `Activado: ${nombre}` : `Desactivado (se conserva la configuración): ${nombre}`);
+  }
+
+  protected guardarUmbral(): void {
+    const v = Math.min(100, Math.max(50, Math.round(Number(this.umbral) || 80)));
+    this.umbral = v;
+    void this.guardar({ umbral_confianza: v / 100 });
   }
 
   protected guardarVentana(): void {
