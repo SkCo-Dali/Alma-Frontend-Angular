@@ -123,13 +123,17 @@ interface MiembroForm {
                       @if (b.estado_conexion !== 'conectada' && b.puede_reconectar) {
                         <button type="button" class="btn outline sm" [disabled]="trabajando() === b.id" (click)="conectar(b)"><lucide-icon name="log-in" [size]="13" /> {{ b.estado_conexion === 'requiere_reconexion' ? 'Reconectar' : 'Conectar' }}</button>
                       } @else if (b.estado_conexion === 'conectada' && !b.activo && b.puede_reconectar) {
-                        <button type="button" class="btn outline sm" [disabled]="trabajando() === b.id" (click)="reanudar(b)"><lucide-icon name="play" [size]="13" /> Reanudar</button>
+                        <button type="button" class="btn outline sm" [disabled]="trabajando() === b.id" (click)="reanudarDe.set(b)"><lucide-icon name="play" [size]="13" /> Reanudar</button>
                       }
                     }
                     @if (b.puede_administrar && b.activo && b.estado_conexion === 'conectada' && !b.en_configuracion) {
                       <button type="button" class="btn ghost" [disabled]="sincronizando() === b.id" (click)="sincronizar(b)" [attr.aria-label]="'Sincronizar ' + b.nombre" title="Sincronizar ahora">
                         <lucide-icon name="refresh-cw" [size]="16" />
                       </button>
+                    }
+                    @if (b.puede_reconectar && b.activo && b.estado_conexion === 'conectada' && !b.en_configuracion) {
+                      <!-- Pausar no borra la conexión: al reanudar se elige si se procesa lo que llegó. -->
+                      <button type="button" class="btn ghost" [disabled]="trabajando() === b.id" (click)="pausar(b)" [attr.aria-label]="'Pausar ' + b.nombre" title="Pausar"><lucide-icon name="pause" [size]="16" /></button>
                     }
                     @if (b.puede_reconectar && b.activo && b.estado_conexion === 'conectada') {
                       <button type="button" class="btn ghost" (click)="confirmacion.set({ accion: 'desconectar', buzon: b })" [attr.aria-label]="'Desconectar ' + b.nombre" title="Desconectar"><lucide-icon name="unplug" [size]="16" /></button>
@@ -187,6 +191,28 @@ interface MiembroForm {
               <button type="button" class="btn outline" [disabled]="!!trabajando()" (click)="confirmacion.set(null)">Cancelar</button>
               <button type="button" class="btn primary" [class.danger]="c.accion === 'eliminar'" [disabled]="!!trabajando()" (click)="confirmar()">
                 {{ trabajando() ? 'Procesando…' : c.accion === 'desconectar' ? 'Desconectar' : 'Quitar de la App' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (reanudarDe(); as b) {
+        <div class="scrim" (click)="$event.target === $event.currentTarget && !trabajando() && reanudarDe.set(null)">
+          <div class="modal solid sm" role="dialog" aria-modal="true" aria-label="Reanudar buzón">
+            <div class="row between">
+              <h2 class="sm b">¿Reanudar {{ b.nombre }}?</h2>
+              <button type="button" class="btn ghost" (click)="reanudarDe.set(null)" aria-label="Cerrar"><lucide-icon name="x" [size]="16" /></button>
+            </div>
+            <p class="xs muted">¿Qué hago con los correos que llegaron mientras estuvo pausado?</p>
+            <ul class="xs muted" style="margin:0;padding-left:18px">
+              <li><b>Procesarlos:</b> los clasifico, etiqueto y muevo como a cualquier correo nuevo, a mi ritmo normal.</li>
+              <li><b>Solo los nuevos:</b> los dejo sin tocar en Outlook (en Nova quedan en Ignorados) y sigo con lo que llegue desde ahora.</li>
+            </ul>
+            <div class="row" style="justify-content:flex-end">
+              <button type="button" class="btn outline" [disabled]="!!trabajando()" (click)="reanudar(b, false)">Solo los nuevos</button>
+              <button type="button" class="btn primary" [disabled]="!!trabajando()" (click)="reanudar(b, true)">
+                {{ trabajando() ? 'Reanudando…' : 'Procesarlos' }}
               </button>
             </div>
           </div>
@@ -271,6 +297,8 @@ export class BuzonesPageComponent {
   /** Asistente «Nuevo buzón» abierto: id = buzón que se retoma (al volver de Microsoft). */
   protected readonly asistente = signal<{ id: string | null } | null>(null);
   protected readonly trabajando = signal<string | null>(null);
+  /** Buzón a reanudar: se pregunta qué hacer con lo que llegó durante la pausa. */
+  protected readonly reanudarDe = signal<Buzon | null>(null);
   protected readonly confirmacion = signal<{ accion: 'desconectar' | 'eliminar'; buzon: Buzon } | null>(null);
 
   // Miembros
@@ -396,11 +424,29 @@ export class BuzonesPageComponent {
     }
   }
 
-  protected async reanudar(b: Buzon): Promise<void> {
+  /** Pausa sin desconectar: la conexión con Microsoft se conserva para reanudar con un clic. */
+  protected async pausar(b: Buzon): Promise<void> {
     this.trabajando.set(b.id);
     try {
-      await this.api.actualizarBuzon(b.id, { activo: true });
-      this.toast.show('Buzón reanudado', `Nova vuelve a leer ${b.direccion}.`);
+      await this.api.actualizarBuzon(b.id, { activo: false });
+      this.toast.show('Buzón pausado', `Nova deja de etiquetar y mover correos de ${b.direccion} hasta que lo reanudes.`);
+      await this.cargar();
+    } catch (e) {
+      this.toast.error('No se pudo pausar', e instanceof Error ? e.message : String(e));
+    } finally {
+      this.trabajando.set(null);
+    }
+  }
+
+  /** `procesar`: true = también lo que llegó durante la pausa; false = se omite (como antes). */
+  protected async reanudar(b: Buzon, procesar: boolean): Promise<void> {
+    this.trabajando.set(b.id);
+    try {
+      await this.api.actualizarBuzon(b.id, { activo: true, procesar_pausa: procesar });
+      this.reanudarDe.set(null);
+      this.toast.show('Buzón reanudado', procesar
+        ? `Nova vuelve a leer ${b.direccion} y procesa también lo que llegó durante la pausa.`
+        : `Nova vuelve a leer ${b.direccion} desde ahora.`);
       await this.cargar();
     } catch (e) {
       this.toast.error('No se pudo reanudar', e instanceof Error ? e.message : String(e));

@@ -1,33 +1,35 @@
-// Pestaña «Procesos (nuevo)» (095): los procesos «simples» del buzón, uno por caso, cada
-// uno con su propio prompt y sus casillas. Muestra una ficha por proceso y abre el
-// asistente de 6 pasos para crear o editar. Los procesos clásicos siguen en «Reglas»
-// (allá los simples salen con candado). Se publica igual que siempre: una sola versión
-// para clásicos y simples.
+// Pestaña «Procesos» (095): los procesos «simples» del buzón, uno por caso, cada uno con
+// su propio prompt y sus casillas. Muestra una ficha por proceso y abre el asistente de
+// 6 pasos para crear o editar. Desde 2026-11-29 es la única: la pestaña «Reglas» del
+// modelo viejo se quitó, y de allá se trajeron la etiqueta de respaldo y las versiones
+// publicadas («Volver a esta versión»). También va en el paso 2 de «Nuevo buzón»
+// (enAsistente): ahí no se publica, se publica al final del asistente.
 
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
 import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
-import { Buzon, BuzonApi, Categoria, EstadoReglas, Grupo, Proceso } from './buzon.api';
+import { AlmaSwitchComponent } from '../../shared/components/alma-switch.component';
+import { Buzon, BuzonApi, Categoria, EstadoReglas, Grupo, Proceso, VersionReglas } from './buzon.api';
 import { deRevision, primerParrafo, textoCasilla } from './buzon-casillas';
 import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.component';
 
 @Component({
   selector: 'alma-procesos-simples-tab',
-  imports: [NgTemplateOutlet, LucideAngularModule, ProcesoAsistenteComponent],
+  imports: [NgTemplateOutlet, LucideAngularModule, AlmaSwitchComponent, ProcesoAsistenteComponent],
   styleUrls: ['./buzon-proto.css'],
   template: `
     @if (cargando()) {
       <p class="xs muted">Cargando procesos…</p>
     } @else if (abierto(); as a) {
       <alma-proceso-asistente [buzon]="buzon()" [proceso]="a.proceso" [pasoInicial]="a.paso" [familiaInicial]="a.familia" [procesos]="procesos()" [categorias]="categorias()"
-        [grupos]="grupos()" (guardado)="recargar()" (publicado)="alPublicar()" (cerrado)="cerrar()"
+        [grupos]="grupos()" [sinPublicar]="enAsistente()" (guardado)="recargar()" (publicado)="alPublicar()" (cerrado)="cerrar()"
         (probo)="marcarProbado($event)" />
     } @else {
       <div class="glass r-2xl stack" style="padding:16px">
         <div class="row between" style="align-items:flex-start">
           <div style="min-width:0">
-            <p class="sm b">Procesos (nuevo)
+            <p class="sm b">Procesos
               @if (est()?.borrador && buzon().version_reglas) { <span class="badge b-violet">Borrador v{{ siguiente() }}</span> sobre }
               @if (buzon().version_reglas) { <span class="badge b-emerald">Vigente v{{ buzon().version_reglas }}</span> }
               @else { <span class="badge b-slate">Sin versión publicada</span> }
@@ -35,15 +37,13 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
             <p class="xs muted" style="margin-top:4px">Cada caso es un proceso con su propio texto. Nova lo reconoce, revisa sus casillas y lo deja salir solo o lo manda a Validar con la casilla que falló.</p>
           </div>
           <div class="row">
-            @if (est()?.borrador) {
+            @if (est()?.borrador && !enAsistente()) {
               <button type="button" class="btn outline sm" [disabled]="publicando()" (click)="publicar()" [title]="(est()?.cambios?.length ?? 0) + ' cambio(s) sin publicar'">
                 <lucide-icon [name]="publicando() ? 'loader-2' : 'upload-cloud'" [size]="13" [class.animate-spin]="publicando()" /> {{ publicando() ? 'Publicando…' : 'Publicar v' + siguiente() }}</button>
             }
             <button type="button" class="btn primary sm" (click)="abrir(null, 0)"><lucide-icon name="plus" [size]="13" /> Nuevo proceso</button>
           </div>
         </div>
-        <p class="note b-sky"><lucide-icon name="info" [size]="13" />
-          <span>Los procesos de antes siguen en la pestaña Reglas. Los de aquí aparecen allá con candado y solo se editan aquí.</span></p>
       </div>
 
       @if (!simples().length) {
@@ -79,6 +79,44 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
           @if (secciones().familias.length) { <p class="sm b on-wall">Sin familia</p> }
           @for (p of secciones().sueltos; track p.id) { <ng-container *ngTemplateOutlet="ficha; context: { $implicit: p }" /> }
         }
+      }
+
+      @if (respaldo(); as r) {
+        <!-- Lo que no encaja en ningún proceso: no tiene prompt, solo se activa o desactiva. -->
+        <article class="glass r-2xl stack" style="padding:14px;gap:6px">
+          <div class="row" style="flex-wrap:nowrap;gap:10px;align-items:flex-start">
+            <span style="width:5px;height:30px;border-radius:999px;flex:none" [style.background]="r.color || '#9E9E9E'"></span>
+            <div style="flex:1;min-width:0">
+              <p class="sm bb">Lo que no encaja en ningún proceso <span class="key">{{ r.clave }}</span>
+                @if (!r.activa) { <span class="badge b-slate">Desactivada</span> }</p>
+              <p class="xs muted">{{ r.activa
+                ? 'Va a ' + r.clave + ' sin pasar por Validar' + (accionesDe(r) ? ' y se le aplican sus acciones.' : ': sin acciones, queda sin tocar en Outlook y en Nova pasa a Ignorados.')
+                : 'Desactivada: la IA solo elige entre los procesos y lo que no encaje va a Validar.' }}</p>
+            </div>
+            <alma-switch [checked]="r.activa" (checkedChange)="alternarRespaldo(r, $event)" [ariaLabel]="(r.activa ? 'Desactivar ' : 'Activar ') + r.clave" />
+          </div>
+        </article>
+      }
+
+      @if (!enAsistente() && est()?.versiones?.length) {
+        <!-- Si una publicación sale mal, se vuelve a la que funcionaba con un clic (el borrador se conserva). -->
+        <div class="glass r-2xl stack" style="padding:14px;gap:4px">
+          <p class="sm b"><lucide-icon name="history" [size]="14" /> Versiones publicadas</p>
+          @for (v of est()!.versiones.slice(0, 5); track v.version) {
+            <div class="row xs" style="gap:6px;flex-wrap:wrap">
+              <span class="b">v{{ v.version }}</span>
+              <span class="muted">· {{ fecha(v.publicada_en) }} · {{ v.publicada_por }}</span>
+              @if (vuelveA(v); as origen) { <span class="muted">· {{ origen }}</span> }
+              @if (v.version === est()!.version) {
+                <span class="badge b-emerald">Vigente</span>
+              } @else {
+                <button type="button" class="linkbtn xs" [disabled]="restaurando() !== null || publicando()" (click)="volverAVersion(v.version)">
+                  {{ restaurando() === v.version ? 'Volviendo…' : 'Volver a esta versión' }}
+                </button>
+              }
+            </div>
+          }
+        </div>
       }
     }
 
@@ -116,8 +154,12 @@ export class ProcesosSimplesTabComponent implements OnInit {
   private readonly toast = inject(ToastService);
 
   readonly buzon = input.required<Buzon>();
+  /** En el paso 2 de «Nuevo buzón»: sin publicar ni versiones (se publica al final del asistente). */
+  readonly enAsistente = input(false);
   /** La versión publicada cambió. */
   readonly buzonActualizado = output<Buzon>();
+  /** Para «Nuevo buzón»: si ya se puede pasar al paso siguiente (hay al menos un proceso activo). */
+  readonly listo = output<{ puedeSeguir: boolean; porque: string }>();
 
   protected readonly cargando = signal(true);
   protected readonly procesos = signal<Proceso[]>([]);
@@ -125,6 +167,7 @@ export class ProcesosSimplesTabComponent implements OnInit {
   protected readonly grupos = signal<Grupo[]>([]);
   protected readonly est = signal<EstadoReglas | null>(null);
   protected readonly publicando = signal(false);
+  protected readonly restaurando = signal<number | null>(null);
   protected readonly abierto = signal<{ proceso: Proceso | null; paso: number; familia: string } | null>(null);
   /** Familias plegadas en la lista. */
   protected readonly plegadas = signal<Set<string>>(new Set());
@@ -148,7 +191,16 @@ export class ProcesosSimplesTabComponent implements OnInit {
     }
     return { familias: [...familias.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')), sueltos };
   });
+  /** La etiqueta de respaldo (OTROS): no es de ningún proceso. */
+  protected readonly respaldo = computed(() => this.categorias().find((c) => c.es_fallback) ?? null);
   protected readonly siguiente = computed(() => this.est()?.siguiente ?? (this.buzon().version_reglas ?? 0) + 1);
+
+  constructor() {
+    effect(() => {
+      const n = this.simples().filter((p) => p.activo).length;
+      this.listo.emit({ puedeSeguir: n > 0, porque: n ? '' : 'Crea al menos un proceso.' });
+    });
+  }
 
   ngOnInit(): void {
     void this.recargar().finally(() => this.cargando.set(false));
@@ -219,6 +271,46 @@ export class ProcesosSimplesTabComponent implements OnInit {
     const et = this.etiquetasDe(p);
     const g = this.grupos().find((x) => x.etiquetas.some((e) => et.includes(e)));
     return g ? `Cuando sale solo: ${g.nombre} · ${destinoGrupo(g).toLowerCase()}.` : 'Cuando sale solo: queda con su etiqueta (sin grupo de Asignación).';
+  }
+
+  protected accionesDe(c: Categoria): number {
+    return (c.acciones ?? []).filter((a) => a.activa !== false).length;
+  }
+
+  protected async alternarRespaldo(c: Categoria, activa: boolean): Promise<void> {
+    try {
+      await this.api.actualizarCategoria(c.id, { ...c, activa });
+      await this.recargar();
+      this.toast.show(activa ? `${c.clave} activada` : `${c.clave} desactivada`, activa
+        ? 'Lo que no es de ningún proceso deja de ir a Validar.'
+        : 'Lo que no encaje en un proceso irá a Validar.');
+    } catch (e) {
+      this.toast.error(`No se pudo cambiar ${c.clave}`, e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  protected fecha(iso: string): string {
+    return new Date(iso).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
+  }
+
+  protected vuelveA(v: VersionReglas): string {
+    const primero = v.cambios?.[0]?.[0] ?? '';
+    return primero.startsWith('Vuelve a v') ? primero : '';
+  }
+
+  protected async volverAVersion(version: number): Promise<void> {
+    if (!confirm(`¿Volver a la v${version}?\n\nDesde ya Nova clasifica los correos nuevos como lo hacía en la v${version}. `
+      + `Queda guardada como v${this.siguiente()} y lo que tengas en el borrador no se pierde.`)) return;
+    this.restaurando.set(version);
+    try {
+      const r = await this.api.restaurarVersion(this.buzon().id, version);
+      await this.alPublicar();
+      this.toast.show(`Nova volvió a la v${r.restaurada}`, `Quedó publicada como v${r.version}. Lo del borrador sigue sin publicar.`);
+    } catch (e) {
+      this.toast.error('No se pudo volver a esa versión', e instanceof Error ? e.message : String(e));
+    } finally {
+      this.restaurando.set(null);
+    }
   }
 
   protected async publicar(): Promise<void> {

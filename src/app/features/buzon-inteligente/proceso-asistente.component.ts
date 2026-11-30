@@ -274,7 +274,7 @@ export function destinoGrupo(g: Grupo): string {
                 }
               </div>
               <p class="xxs muted">{{ sucio() ? 'Tienes cambios sin guardar.' : 'Guardado en el borrador.' }}
-                Publicar sube todo el borrador del buzón: también los cambios pendientes de otros procesos.</p>
+                {{ sinPublicar() ? 'Se publica al final de «Nuevo buzón», con los demás procesos.' : 'Publicar sube todo el borrador del buzón: también los cambios pendientes de otros procesos.' }}</p>
             }
           }
         }
@@ -286,9 +286,11 @@ export function destinoGrupo(g: Grupo): string {
           <button type="button" class="btn outline" [style.visibility]="paso() ? 'visible' : 'hidden'" (click)="atras()"><lucide-icon name="arrow-left" [size]="14" /> Atrás</button>
           <div class="row">
             @if (paso() === 5) {
-              <button type="button" class="btn outline" [disabled]="ocupado()" (click)="guardarSolo()"><lucide-icon name="save" [size]="14" /> Guardar en el borrador</button>
+              <button type="button" class="btn" [class.outline]="!sinPublicar()" [class.primary]="sinPublicar()" [disabled]="ocupado()" (click)="guardarSolo()"><lucide-icon name="save" [size]="14" /> Guardar en el borrador</button>
+              @if (!sinPublicar()) {
               <button type="button" class="btn primary" [disabled]="ocupado()" (click)="publicar()">
                 <lucide-icon [name]="publicando() ? 'loader-2' : 'upload-cloud'" [size]="14" [class.animate-spin]="publicando()" /> {{ publicando() ? 'Publicando…' : 'Publicar' }}</button>
+              }
             } @else {
               @if (!esNuevo() && sucio()) {
                 <button type="button" class="btn outline" [disabled]="ocupado()" (click)="guardarSolo()"><lucide-icon name="save" [size]="14" /> Guardar</button>
@@ -314,6 +316,8 @@ export class ProcesoAsistenteComponent implements OnInit {
   readonly pasoInicial = input(0);
   /** Proceso nuevo desde «+ Nuevo en <familia>»: llega con la familia puesta. */
   readonly familiaInicial = input('');
+  /** En «Nuevo buzón»: solo se guarda en el borrador; se publica al final de ese asistente. */
+  readonly sinPublicar = input(false);
   /** Se guardó en el borrador (la lista debe recargarse). */
   readonly guardado = output<Proceso>();
   readonly publicadoEv = output<void>({ alias: 'publicado' });
