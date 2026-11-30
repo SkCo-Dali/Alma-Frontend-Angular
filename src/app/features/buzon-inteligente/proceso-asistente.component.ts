@@ -129,7 +129,10 @@ export function destinoGrupo(g: Grupo): string {
               @if (propuesta(); as pr) {
                 @if (pr.sin_datos_en_texto) {
                   <p class="note b-sky"><lucide-icon name="info" [size]="13" />
-                    <span>{{ datos.length ? 'Tu texto no menciona datos: se quedan los de ahora.' : 'Este proceso solo etiqueta: no saca datos.' }}</span></p>
+                    <span>{{ datos.length ? 'Tu texto no pide cambios en los datos: se quedan como están.' : 'Este proceso solo etiqueta: no saca datos.' }}</span></p>
+                } @else {
+                  <p class="note b-amber"><lucide-icon name="alert-triangle" [size]="13" />
+                    <span>Tu texto pide cambios en los datos. <b>Marca los que quieres aplicar</b>; lo que no marques queda como está.</span></p>
                 }
                 @for (d of pr.datos; track d.clave) {
                   <div class="casilla" style="align-items:flex-start">
@@ -295,7 +298,8 @@ export class ProcesoAsistenteComponent implements OnInit {
   protected readonly error = signal('');
   protected readonly analizando = signal(false);
   protected readonly propuesta = signal<DatosPropuestos | null>(null);
-  /** Claves aceptadas: agregar y cambiar vienen marcadas; quitar, no (el dato se queda si no se marca). */
+  /** Claves aceptadas. Todo viene SIN marcar: cada cambio (nuevo, distinto o quitar) lo confirma la persona;
+   *  lo que no marque queda como está. */
   protected readonly decision = signal<Set<string>>(new Set());
   /** Clave con la que quedó guardado (null = aún no existe en el borrador). */
   protected readonly claveGuardada = signal<string | null>(null);
@@ -425,7 +429,7 @@ export class ProcesoAsistenteComponent implements OnInit {
     try {
       const r = await this.api.datosPropuestos(this.buzon().id, this.texto, this.base()?.id ?? null);
       this.propuesta.set(r);
-      this.decision.set(new Set(r.datos.filter((d) => d.estado === 'agregar' || d.estado === 'cambia').map((d) => d.clave)));
+      this.decision.set(new Set());
       if (r.datos.some((d) => d.estado !== 'igual')) this.cambio();
     } catch (e) {
       this.propuesta.set(null);
