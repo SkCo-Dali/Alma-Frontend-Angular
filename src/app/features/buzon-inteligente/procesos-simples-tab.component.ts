@@ -34,7 +34,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
       <p class="xs muted">Cargando procesos…</p>
     } @else if (abierto(); as a) {
       <alma-proceso-asistente [buzon]="buzon()" [proceso]="a.proceso" [pasoInicial]="a.paso" [familiaInicial]="a.familia" [procesos]="procesos()" [categorias]="categorias()"
-        [grupos]="grupos()" [sinPublicar]="enAsistente()" (guardado)="recargar()" (publicado)="alPublicar()" (cerrado)="cerrar()"
+        [grupos]="grupos()" [sinPublicar]="enAsistente()" (guardado)="recargar()" (publicado)="alPublicar()" (cerrado)="cerrar()" (descartado)="eliminarYa($event, 'descartado')"
         (probo)="marcarProbado($event)" />
     } @else {
       <div class="glass r-2xl stack" style="padding:16px">
@@ -158,6 +158,23 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
       }
     }
 
+    @if (eliminarDe(); as p) {
+      <div class="scrim" (click)="$event.target === $event.currentTarget && !eliminando() && eliminarDe.set(null)">
+        <div class="modal solid sm" role="dialog" aria-modal="true" aria-label="Eliminar proceso">
+          <div class="row between">
+            <h2 class="sm b">¿Eliminar «{{ p.nombre }}»?</h2>
+            <button type="button" class="btn ghost" (click)="eliminarDe.set(null)" aria-label="Cerrar"><lucide-icon name="x" [size]="16" /></button>
+          </div>
+          <p class="xs muted">Se quita del borrador. Su etiqueta ({{ etiquetasDe(p).join(', ') || p.clave }}) queda inactiva, no se borra, para no perder el historial de los correos que ya la tienen. Nova lo deja de usar cuando publiques; si te arrepientes, en «Versiones publicadas» puedes volver a la anterior.</p>
+          <div class="row" style="justify-content:flex-end">
+            <button type="button" class="btn outline" [disabled]="!!eliminando()" (click)="eliminarDe.set(null)">Cancelar</button>
+            <button type="button" class="btn outline danger" [disabled]="!!eliminando()" (click)="eliminarYa(p, 'eliminado')">
+              <lucide-icon name="trash-2" [size]="14" /> {{ eliminando() ? 'Eliminando…' : 'Eliminar' }}</button>
+          </div>
+        </div>
+      </div>
+    }
+
     <ng-template #ficha let-p>
         <article class="glass r-2xl stack" style="padding:14px;gap:8px;scroll-margin-top:56px" [style.opacity]="p.activo ? 1 : 0.6" [id]="'proc-' + p.clave">
           <div class="row" style="flex-wrap:nowrap;gap:10px;align-items:flex-start">
@@ -173,6 +190,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
             <div class="row" style="gap:4px;flex-wrap:nowrap">
               <button type="button" class="btn outline sm" (click)="abrir(p, 4)"><lucide-icon name="play" [size]="13" /> Probar</button>
               <button type="button" class="btn outline sm" (click)="abrir(p, 0)"><lucide-icon name="pencil" [size]="13" /> Editar</button>
+              <button type="button" class="btn ghost danger" [disabled]="eliminando() === p.id" (click)="eliminarDe.set(p)" [attr.aria-label]="'Eliminar ' + p.nombre" title="Eliminar"><lucide-icon name="trash-2" [size]="15" /></button>
             </div>
           </div>
           <div class="row xs" style="gap:4px;flex-wrap:wrap">
@@ -206,6 +224,9 @@ export class ProcesosSimplesTabComponent implements OnInit {
   protected readonly est = signal<EstadoReglas | null>(null);
   protected readonly publicando = signal(false);
   protected readonly restaurando = signal<number | null>(null);
+  /** Proceso a confirmar para eliminar, y el que se está eliminando. */
+  protected readonly eliminarDe = signal<Proceso | null>(null);
+  protected readonly eliminando = signal<string | null>(null);
   protected readonly abierto = signal<{ proceso: Proceso | null; paso: number; familia: string } | null>(null);
   /** Familias plegadas en la lista. */
   protected readonly plegadas = signal<Set<string>>(new Set());
@@ -300,6 +321,29 @@ export class ProcesosSimplesTabComponent implements OnInit {
   protected async alPublicar(): Promise<void> {
     await this.recargar();
     this.buzonActualizado.emit(await this.api.obtenerBuzon(this.buzon().id));
+  }
+
+  /** Borra el proceso del borrador; sus etiquetas quedan inactivas y sin proceso (como hacía «Reglas»). */
+  protected async eliminarYa(p: Proceso, hecho: 'eliminado' | 'descartado'): Promise<void> {
+    if (this.eliminando()) return;
+    this.eliminando.set(p.id);
+    const etiquetas = this.categorias().filter((c) => c.proceso_id === p.id);
+    try {
+      // Si un intento anterior ya lo borró, se sigue con sus etiquetas.
+      await this.api.eliminarProceso(p.id).catch((e: unknown) => {
+        if (!/no encontrado|ya no existe/i.test(e instanceof Error ? e.message : String(e))) throw e;
+      });
+      // Inactivas, no borradas: pueden tener historial. proceso_id null: el proceso ya no existe.
+      await Promise.all(etiquetas.map((c) => this.api.actualizarCategoria(c.id, { ...c, proceso_id: null, activa: false })));
+      this.eliminarDe.set(null);
+      this.abierto.set(null);
+      this.toast.show(`«${p.nombre}» ${hecho}`, 'Publica para que Nova deje de usarlo.');
+      await this.recargar();
+    } catch (e) {
+      this.toast.error(hecho === 'eliminado' ? 'No se pudo eliminar' : 'No se pudo descartar', e instanceof Error ? e.message : String(e));
+    } finally {
+      this.eliminando.set(null);
+    }
   }
 
   protected etiquetasDe(p: Proceso): string[] {
