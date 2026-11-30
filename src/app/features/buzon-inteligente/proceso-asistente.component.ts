@@ -196,8 +196,9 @@ export function destinoGrupo(g: Grupo): string {
                 <p class="sm"><b>{{ nombre || '(sin nombre)' }}</b> <span class="key">{{ etiquetaFinal() }}</span>
                   @if (familia.trim()) { <span class="badge b-slate"><lucide-icon name="layers" [size]="12" /> {{ familia.trim() }}</span> }</p>
                 <p class="xs"><span class="muted">Se reconoce:</span> {{ resumenTexto() }}</p>
-                <p class="xs"><span class="muted">Datos:</span>
-                  @for (c of camposFinales(); track c.clave) { <span class="key">{{ c.clave }}</span> } @empty { ninguno (solo etiqueta) }</p>
+                <!-- flex-wrap: Angular junta las etiquetas sin espacios y una línea larga se salía del recuadro. -->
+                <div class="xs row" style="gap:4px;flex-wrap:wrap;min-width:0"><span class="muted">Datos:</span>
+                  @for (c of camposFinales(); track c.clave) { <span class="key" [title]="c.descripcion">{{ c.clave }}</span> } @empty { <span>ninguno (solo etiqueta)</span> }</div>
                 <p class="xs"><span class="muted">Va a:</span> {{ destinoElegido() }}</p>
                 @if (probado()) {
                   <p class="xs" style="color:var(--emerald)"><lucide-icon name="check" [size]="12" /> Probado con un correo</p>
