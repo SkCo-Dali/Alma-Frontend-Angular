@@ -1170,7 +1170,8 @@ export class BuzonApi {
     );
   }
 
-  actualizarBuzon(id: string, body: BuzonUpdate): Promise<Buzon> {
+  /** `procesar_pausa` (al reanudar): true = procesar lo que llegó mientras estuvo pausado; sin él se omite. No se guarda. */
+  actualizarBuzon(id: string, body: BuzonUpdate & { procesar_pausa?: boolean }): Promise<Buzon> {
     return this.conDemo(
       () => this.api.fetch<Buzon>(`${BASE}/buzones/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
       () => this.demo.actualizarBuzon(id, body),

@@ -1,6 +1,6 @@
 // Configuración de UN buzón — réplica de `vConfig` del prototipo validado
 // (contexto-recaudos-pac/buzon-inteligente-v2.html): encabezado con el estado del
-// buzón, pestañas Reglas · Asignación · Exportación · Ajustes (Asignación y
+// buzón, pestañas Procesos · Asignación · Exportación · Ajustes (Asignación y
 // Exportación solo si su módulo está activo) y «Activar módulo». Solo el editor del
 // buzón o el administrador de la App (`puede_administrar`); el revisor no entra.
 
@@ -17,10 +17,9 @@ import { Buzon, BuzonApi, Categoria, ModoConexion, modoConexion, PERM_VER_BUZON 
 import { DemoBadgeComponent } from './demo-badge.component';
 import { ExportacionTabComponent } from './exportacion-tab.component';
 import { ProcesosSimplesTabComponent } from './procesos-simples-tab.component';
-import { ReglasTabComponent } from './reglas-tab.component';
 import { VolverInicioComponent } from '../../shared/components/volver-inicio.component';
 
-type Tab = 'reglas' | 'procesos' | 'asig' | 'plant' | 'ajustes';
+type Tab = 'procesos' | 'asig' | 'plant' | 'ajustes';
 type Modulo = 'mod_asignacion' | 'mod_bases' | 'mod_exportacion';
 
 /** Degradado del ícono del buzón: personal (azul) o genérico (violeta). */
@@ -37,7 +36,6 @@ export function gradienteBuzon(b: Pick<Buzon, 'tipo_cuenta'>): string {
     AccessDeniedComponent,
     AlmaLoaderComponent,
     DemoBadgeComponent,
-    ReglasTabComponent,
     ProcesosSimplesTabComponent,
     AsignacionTabComponent,
     ExportacionTabComponent,
@@ -107,7 +105,6 @@ export function gradienteBuzon(b: Pick<Buzon, 'tipo_cuenta'>): string {
         </div>
 
         @switch (tabVisible()) {
-          @case ('reglas') { <alma-reglas-tab animate.enter="nova-entra" class="block" [buzon]="b" (buzonActualizado)="buzon.set($event)" (irAProcesos)="tab.set('procesos')" /> }
           @case ('procesos') { <alma-procesos-simples-tab animate.enter="nova-entra" class="block stack" [buzon]="b" (buzonActualizado)="buzon.set($event)" /> }
           @case ('asig') { <alma-asignacion-tab animate.enter="nova-entra" class="block" [buzon]="b" [categorias]="categorias()" (irAModulos)="tab.set('ajustes')" (activarModulo)="activar($event)" /> }
           @case ('plant') { <alma-exportacion-tab animate.enter="nova-entra" class="block" [buzon]="b" [categorias]="categorias()" (buzonActualizado)="buzon.set($event)" (irAModulos)="tab.set('ajustes')" /> }
@@ -131,7 +128,7 @@ export function gradienteBuzon(b: Pick<Buzon, 'tipo_cuenta'>): string {
                     <span class="badge b-emerald" style="justify-self:start">Activo</span>
                   } @else if (m.requiere) {
                     <span class="xxs" style="color:var(--amber)">{{ m.requiere }}</span>
-                    <button type="button" class="btn outline sm" style="justify-self:start" (click)="m.id === 'mod_bases' ? activar('mod_asignacion') : irAReglas()">{{ m.id === 'mod_bases' ? 'Activar asignación' : 'Ir a Reglas' }}</button>
+                    <button type="button" class="btn outline sm" style="justify-self:start" (click)="m.id === 'mod_bases' ? activar('mod_asignacion') : irAProcesos()">{{ m.id === 'mod_bases' ? 'Activar asignación' : 'Ir a Procesos' }}</button>
                   } @else {
                     <button type="button" class="btn primary sm" style="justify-self:start" (click)="activar(m.id)">Activar</button>
                   }
@@ -163,21 +160,21 @@ export class BuzonConfigComponent {
   protected readonly gradiente = computed(() => gradienteBuzon(this.buzon()!));
   protected readonly modulosActivos = computed(() => {
     const b = this.buzon()!;
-    return ['Reglas', ...(b.mod_asignacion ? ['Asignación'] : []), ...(b.mod_exportacion ? ['Exportación'] : [])].join(' · ');
+    return ['Procesos', ...(b.mod_asignacion ? ['Asignación'] : []), ...(b.mod_exportacion ? ['Exportación'] : [])].join(' · ');
   });
   protected readonly tabs = computed(() => {
     const b = this.buzon();
     return [
-      { id: 'reglas' as Tab, nombre: 'Reglas', icon: 'scroll-text' },
-      // 095: procesos «simples» (un proceso = un prompt + casillas), con su asistente.
-      { id: 'procesos' as Tab, nombre: 'Procesos (nuevo)', icon: 'workflow' },
+      // Todos los buzones van con procesos «simples» (un proceso = un prompt + casillas);
+      // la pestaña «Reglas» del modelo viejo se quitó (2026-11-29).
+      { id: 'procesos' as Tab, nombre: 'Procesos', icon: 'workflow' },
       ...(b?.mod_asignacion ? [{ id: 'asig' as Tab, nombre: 'Asignación', icon: 'user-check' }] : []),
       ...(b?.mod_exportacion ? [{ id: 'plant' as Tab, nombre: 'Exportación', icon: 'file-spreadsheet' }] : []),
       { id: 'ajustes' as Tab, nombre: 'Ajustes', icon: 'sliders-horizontal' },
     ];
   });
-  /** Si el módulo de la pestaña elegida se apaga, vuelve a Reglas. */
-  protected readonly tabVisible = computed(() => (this.tabs().some((t) => t.id === this.tab()) ? this.tab() : 'reglas'));
+  /** Si el módulo de la pestaña elegida se apaga, vuelve a Procesos. */
+  protected readonly tabVisible = computed(() => (this.tabs().some((t) => t.id === this.tab()) ? this.tab() : 'procesos'));
   protected readonly tarjetasModulos = computed(() => {
     const b = this.buzon()!;
     const publicado = !!b.version_reglas;
@@ -192,12 +189,12 @@ export class BuzonConfigComponent {
 
   constructor() {
     void this.cargar();
-    // Las etiquetas se crean, editan o desactivan en Reglas: al entrar a Asignación o
+    // Las etiquetas se crean, editan o desactivan en Procesos: al entrar a Asignación o
     // Exportación se vuelven a leer para que los grupos y las plantillas vean las de ahora.
     effect(() => {
       const t = this.tabVisible();
       if ((t === 'asig' || t === 'plant') && !untracked(this.cargando)) untracked(() => void this.refrescarCategorias());
-      // El punto de «Asignación» se revisa al cambiar de pestaña (p. ej. al salir de Reglas).
+      // El punto de «Asignación» se revisa al cambiar de pestaña (p. ej. al salir de Procesos).
       else if (!untracked(this.cargando)) untracked(() => void this.refrescarSinGrupo());
     });
   }
@@ -222,7 +219,7 @@ export class BuzonConfigComponent {
 
   private tabInicial(): Tab {
     const t = inject(ActivatedRoute).snapshot.queryParamMap.get('tab');
-    return t === 'procesos' || t === 'asig' || t === 'plant' || t === 'ajustes' ? t : 'reglas';
+    return t === 'asig' || t === 'plant' || t === 'ajustes' ? t : 'procesos';
   }
 
   private async cargar(): Promise<void> {
@@ -239,9 +236,9 @@ export class BuzonConfigComponent {
     }
   }
 
-  protected irAReglas(): void {
+  protected irAProcesos(): void {
     this.modulosAbierto.set(false);
-    this.tab.set('reglas');
+    this.tab.set('procesos');
   }
 
   protected async activar(m: Modulo): Promise<void> {
