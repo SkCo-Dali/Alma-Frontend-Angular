@@ -4,7 +4,7 @@
 // campañas de llamadas (PERM_VIEW / PERM_CAMPANAS / PERM_CONFIG de monitor-ia.api).
 
 import { Injectable, inject } from '@angular/core';
-import { ApiService } from '../../core/services/api.service';
+import { ApiService, mensajeDeError } from '../../core/services/api.service';
 import { ItemCatalogo } from './monitor-ia.api';
 
 export type Flujo = 'CORREO' | 'CHAT';
@@ -169,6 +169,9 @@ export interface Caso {
   resultado: ResultadoIa | null;
   calificado_en: string | null;
   enlace_salesforce: string | null;
+  /** null en campañas anteriores a la ponderación o en casos que la IA no calificó. */
+  ponderacion?: PonderacionCaso | null;
+  qualtrics?: QualtricsCaso | null;
 }
 
 /** Un producto del sorteo: cuántos casos había y cuántos hay en la muestra. */
@@ -191,6 +194,8 @@ export interface Cobertura {
 export interface CampanaCasosDetalle extends CampanaCasos {
   casos: Caso[];
   cobertura: Cobertura | null;
+  /** null en campañas anteriores a la ponderación. */
+  ponderacion_resumen?: ResumenPonderacion | null;
 }
 
 export interface NuevaCampanaCasos {
@@ -205,7 +210,236 @@ export interface NuevaCampanaCasos {
   propietarios: ItemCatalogo[];
 }
 
+// ── Ponderación de calidad y Qualtrics ─────────────────────────────────────
+
+export type TipoMatriz = 'correo_clientes' | 'correo_comerciales' | 'chat_clientes' | 'chat_comerciales';
+export type Segmento = 'CLIENTES' | 'COMERCIALES';
+export type TipoCriterioMatriz = 'GRAVE' | 'CALIDAD';
+/** Escenario de la nota: sin o con acompañamiento (según «¿Se puede autogestionar?»). */
+export type EscenarioMatriz = 'SIN' | 'CON';
+export type RespuestaPonderacion = 'Si' | 'No' | 'N/A';
+
+export interface CriterioMatriz {
+  /** Clave del criterio en la plantilla de IA, p. ej. Procedimiento_Conocimiento. */
+  clave: string;
+  nombre: string;
+  descripcion: string;
+  tipo: TipoCriterioMatriz;
+  peso_sin: number;
+  peso_con: number;
+}
+
+export interface TotalesMatriz {
+  sin: number;
+  con: number;
+}
+
+interface MatrizBase {
+  tipo: TipoMatriz;
+  nombre: string;
+  flujo: string;
+  segmento: Segmento;
+  id: number;
+  version: number;
+  /** false = la creó el sistema desde la herramienta anterior y nadie la ha revisado. */
+  revisada: boolean;
+  totales: TotalesMatriz;
+  graves: unknown;
+  creado_por: string | null;
+  creado_en: string | null;
+}
+
+export interface MatrizResumen extends MatrizBase {
+  n_criterios: number;
+}
+
+export interface Matriz extends MatrizBase {
+  origen: string | null;
+  /** Valor normalizado de «¿Se puede autogestionar?» → escenario. */
+  autogestion: Record<string, EscenarioMatriz>;
+  criterios: CriterioMatriz[];
+}
+
+export interface MatrizIn {
+  version_base: number;
+  criterios: CriterioMatriz[];
+  autogestion?: Record<string, EscenarioMatriz>;
+  origen?: string;
+}
+
+export interface VersionMatriz {
+  id: number;
+  version: number;
+  revisada: boolean;
+  origen: string | null;
+  creado_por: string | null;
+  creado_en: string | null;
+  n_criterios: number;
+}
+
+/** Excel leído y sin guardar: se revisa antes de pasarlo a la tabla. */
+export interface ImportacionMatriz {
+  hojas: string[];
+  hoja: string;
+  criterios: CriterioMatriz[];
+  autogestion: Record<string, EscenarioMatriz> | null;
+  avisos: string[];
+}
+
+/** Error al guardar una matriz: 409 = alguien guardó otra versión; 400 = no valida. */
+export class ErrorMatriz extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly errores: string[] = [],
+    readonly avisos: string[] = [],
+  ) {
+    super(message);
+  }
+}
+
+export interface ReglaSegmentos {
+  /** Condiciones sobre «Responder a» que vuelven COMERCIALES un caso. */
+  comerciales: CondicionFiltro[];
+  actualizado_por: string | null;
+  actualizado_en: string | null;
+}
+
+export interface ConfiguracionQualtrics {
+  configurada: boolean;
+  verificada_en: string | null;
+  proyecto_url: string | null;
+  lote: number;
+  /** columna del resultado → campo del proyecto de Qualtrics. */
+  mapeo: Record<string, string>;
+  // Solo para el administrador (el token nunca viaja):
+  base_url?: string | null;
+  proyecto_id?: string | null;
+  tiene_token?: boolean;
+  actualizado_por?: string | null;
+  actualizado_en?: string | null;
+}
+
+export interface ConfiguracionQualtricsIn {
+  base_url: string;
+  proyecto_id: string;
+  proyecto_url?: string | null;
+  /** Vacío o null = conservar el token guardado. */
+  token?: string | null;
+  lote: number;
+}
+
+export interface ColumnaQualtrics {
+  columna: string;
+  campo_sugerido: string;
+  tipo_sugerido: string;
+  que: string;
+}
+
+export interface PasoPrueba {
+  paso: string;
+  estado: 'ok' | 'aviso' | 'error';
+  detalle: string;
+}
+
+export interface CampoFaltante {
+  columna: string;
+  campo: string;
+  tipo: string;
+}
+
+export interface PruebaQualtrics {
+  ok: boolean;
+  pasos: PasoPrueba[];
+  usuario: string | null;
+  proyecto: { nombre: string; id: string; campo_unico: string; total_campos: number } | null;
+  faltantes: CampoFaltante[];
+}
+
+export type EstadoQualtrics = 'ENVIANDO' | 'ENVIADO' | 'VERIFICADO' | 'ERROR' | 'DESACTUALIZADO';
+
+export interface QualtricsCaso {
+  estado: EstadoQualtrics;
+  detalle: string | null;
+  enviado_en: string | null;
+}
+
+export interface CriterioPonderado {
+  clave: string;
+  nombre: string;
+  tipo: TipoCriterioMatriz;
+  peso: number;
+}
+
+export interface CambioPonderacion {
+  usuario: string;
+  fecha: string | null;
+  /** Antes → después; puede llegar como texto, lista u objeto. */
+  cambios: unknown;
+  motivo: string | null;
+}
+
+export interface PonderacionCaso {
+  segmento: Segmento;
+  segmento_manual: boolean;
+  tipo_matriz: TipoMatriz;
+  nombre_matriz: string;
+  matriz_version: number;
+  escenario: string;
+  nota: number | null;
+  nota_maxima: number | null;
+  porcentaje: number | null;
+  errores_graves: number;
+  estado: 'CALIFICADO' | 'INCOMPLETO';
+  respuestas: Record<string, RespuestaPonderacion | null>;
+  puntos: Record<string, number | null>;
+  criterios: CriterioPonderado[];
+  observaciones: string[];
+  ajustes: Record<string, RespuestaPonderacion>;
+  historial: CambioPonderacion[];
+  ponderado_en: string | null;
+}
+
+export interface PonderacionCasoIn {
+  /** null = quitar el ajuste de ese criterio. */
+  respuestas?: Record<string, RespuestaPonderacion | null>;
+  /** AUTO = volver a la regla de «Responder a». */
+  segmento?: Segmento | 'AUTO';
+  motivo?: string;
+}
+
+export interface ResumenAnalista {
+  propietario: string;
+  calificados: number;
+  incompletos: number;
+  nota_promedio: number | null;
+  porcentaje_promedio: number | null;
+  nota_minima: number | null;
+  nota_maxima: number | null;
+  errores_graves: number;
+}
+
+export interface ResumenPonderacion {
+  casos: number;
+  calificados: number;
+  incompletos: number;
+  nota_promedio: number | null;
+  porcentaje_promedio: number | null;
+  errores_graves: number;
+  cumplen_todo: number;
+  por_analista: ResumenAnalista[];
+  qualtrics: {
+    pendientes: number;
+    enviando: number;
+    enviados: number;
+    verificados: number;
+    errores: number;
+    desactualizados: number;
+  };
+}
+
 const BASE = '/api/monitor-ia/casos';
+const POND = `${BASE}/ponderacion`;
 
 @Injectable({ providedIn: 'root' })
 export class MonitorIaCasosApi {
@@ -288,8 +522,135 @@ export class MonitorIaCasosApi {
     return this.api.fetch(`${BASE}/campanas/${campanaId}/cancelar`, { method: 'POST' });
   }
 
-  async exportar(campanaId: string): Promise<{ blob: Blob; nombre: string }> {
-    const res = await this.api.fetchRaw(`${BASE}/campanas/${campanaId}/exportar`);
+  exportar(campanaId: string): Promise<{ blob: Blob; nombre: string }> {
+    return this.descarga(`${BASE}/campanas/${campanaId}/exportar`, 'monitor-ia-casos.xlsx');
+  }
+
+  /** Recalcula la nota de los casos calificados con las matrices vigentes (conserva los ajustes). */
+  ponderar(campanaId: string): Promise<{ ponderados: number }> {
+    return this.api.fetch(`${BASE}/campanas/${campanaId}/ponderar`, { method: 'POST' });
+  }
+
+  editarPonderacion(campanaId: string, casoId: number, datos: PonderacionCasoIn): Promise<Caso> {
+    return this.api.fetch<Caso>(`${BASE}/campanas/${campanaId}/casos/${casoId}/ponderacion`, {
+      method: 'PUT',
+      body: JSON.stringify(datos),
+    });
+  }
+
+  /** Sin caso_ids: los calificados que falten (con reenviar, todos). Corre en segundo plano. */
+  enviarQualtrics(campanaId: string, datos: { caso_ids?: number[]; reenviar?: boolean } = {}): Promise<{ en_cola: number }> {
+    return this.api.fetch(`${BASE}/campanas/${campanaId}/qualtrics/enviar`, { method: 'POST', body: JSON.stringify(datos) });
+  }
+
+  verificarQualtrics(campanaId: string): Promise<{ en_cola: number }> {
+    return this.api.fetch(`${BASE}/campanas/${campanaId}/qualtrics/verificar`, { method: 'POST' });
+  }
+
+  // ── Ponderación: matrices y regla de segmento ────────────────────────────
+
+  matrices(): Promise<MatrizResumen[]> {
+    return this.api.fetch<MatrizResumen[]>(`${POND}/matrices`);
+  }
+
+  matriz(tipo: TipoMatriz): Promise<Matriz> {
+    return this.api.fetch<Matriz>(`${POND}/matrices/${tipo}`);
+  }
+
+  /**
+   * ApiService.fetch solo deja el mensaje; aquí hace falta el status (409 = otra versión)
+   * y las listas de errores y avisos del 400, así que se lee la respuesta cruda.
+   */
+  async guardarMatriz(tipo: TipoMatriz, datos: MatrizIn): Promise<{ matriz: Matriz; avisos: string[] }> {
+    const path = `${POND}/matrices/${tipo}`;
+    const res = await this.api.fetchRaw(path, { method: 'PUT', body: JSON.stringify(datos) });
+    const texto = await res.text();
+    let cuerpo: unknown = null;
+    try {
+      cuerpo = texto ? JSON.parse(texto) : null;
+    } catch {
+      cuerpo = texto;
+    }
+    if (res.ok) return cuerpo as { matriz: Matriz; avisos: string[] };
+    const detail = (cuerpo as { detail?: unknown } | null)?.detail;
+    if (detail && typeof detail === 'object' && !Array.isArray(detail) && ('errores' in detail || 'avisos' in detail)) {
+      const d = detail as { errores?: unknown; avisos?: unknown };
+      const lista = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+      const errores = lista(d.errores);
+      throw new ErrorMatriz(errores[0] ?? 'La matriz no es válida.', res.status, errores, lista(d.avisos));
+    }
+    const mensaje =
+      res.status === 409 && typeof detail !== 'string'
+        ? 'Alguien guardó otra versión de esta matriz mientras la editabas.'
+        : mensajeDeError(cuerpo, res.status, path);
+    throw new ErrorMatriz(mensaje, res.status);
+  }
+
+  versionesMatriz(tipo: TipoMatriz): Promise<VersionMatriz[]> {
+    return this.api.fetch<VersionMatriz[]>(`${POND}/matrices/${tipo}/versiones`);
+  }
+
+  versionMatriz(tipo: TipoMatriz, id: number): Promise<Matriz> {
+    return this.api.fetch<Matriz>(`${POND}/matrices/${tipo}/versiones/${id}`);
+  }
+
+  restaurarMatriz(tipo: TipoMatriz, id: number): Promise<Matriz> {
+    return this.api.fetch<Matriz>(`${POND}/matrices/${tipo}/versiones/${id}/restaurar`, { method: 'POST' });
+  }
+
+  /** Lee el Excel y devuelve lo que entendió; no guarda nada. */
+  importarMatriz(tipo: TipoMatriz, archivo: File, hoja?: string): Promise<ImportacionMatriz> {
+    const form = new FormData();
+    form.append('archivo', archivo, archivo.name);
+    if (hoja) form.append('hoja', hoja);
+    return this.api.upload<ImportacionMatriz>(`${POND}/matrices/${tipo}/importar`, form);
+  }
+
+  exportarMatriz(tipo: TipoMatriz): Promise<{ blob: Blob; nombre: string }> {
+    return this.descarga(`${POND}/matrices/${tipo}/exportar`, `matriz-${tipo}.xlsx`);
+  }
+
+  segmentos(): Promise<ReglaSegmentos> {
+    return this.api.fetch<ReglaSegmentos>(`${POND}/segmentos`);
+  }
+
+  guardarSegmentos(comerciales: CondicionFiltro[]): Promise<ReglaSegmentos> {
+    return this.api.fetch<ReglaSegmentos>(`${POND}/segmentos`, { method: 'PUT', body: JSON.stringify({ comerciales }) });
+  }
+
+  // ── Ponderación: Qualtrics ───────────────────────────────────────────────
+
+  qualtrics(): Promise<ConfiguracionQualtrics> {
+    return this.api.fetch<ConfiguracionQualtrics>(`${POND}/qualtrics`);
+  }
+
+  guardarQualtrics(datos: ConfiguracionQualtricsIn): Promise<ConfiguracionQualtrics> {
+    return this.api.fetch<ConfiguracionQualtrics>(`${POND}/qualtrics`, { method: 'PUT', body: JSON.stringify(datos) });
+  }
+
+  guardarMapeo(campos: Record<string, string>): Promise<ConfiguracionQualtrics> {
+    return this.api.fetch<ConfiguracionQualtrics>(`${POND}/qualtrics/mapeo`, { method: 'PUT', body: JSON.stringify({ campos }) });
+  }
+
+  columnasQualtrics(): Promise<ColumnaQualtrics[]> {
+    return this.api.fetch<ColumnaQualtrics[]>(`${POND}/columnas`);
+  }
+
+  /** Habla con Qualtrics: se espera más que una consulta normal. */
+  probarQualtrics(): Promise<PruebaQualtrics> {
+    return this.api.fetch<PruebaQualtrics>(`${POND}/qualtrics/probar`, { method: 'POST' }, 120_000);
+  }
+
+  crearCamposQualtrics(campos: { name: string; type: string }[]): Promise<PruebaQualtrics> {
+    return this.api.fetch<PruebaQualtrics>(
+      `${POND}/qualtrics/campos`,
+      { method: 'POST', body: JSON.stringify({ campos }) },
+      120_000,
+    );
+  }
+
+  private async descarga(path: string, porDefecto: string): Promise<{ blob: Blob; nombre: string }> {
+    const res = await this.api.fetchRaw(path);
     if (!res.ok) {
       let detalle: unknown = null;
       try {
@@ -299,7 +660,7 @@ export class MonitorIaCasosApi {
       }
       throw new Error(typeof detalle === 'string' ? detalle : `No se pudo exportar (HTTP ${res.status}).`);
     }
-    const nombre = /filename="?([^";]+)"?/i.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'monitor-ia-casos.xlsx';
+    const nombre = /filename="?([^";]+)"?/i.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? porDefecto;
     return { blob: await res.blob(), nombre };
   }
 

@@ -1,6 +1,8 @@
 // Detalle de una campaña de casos: el sorteo para revisar (el Coordinador puede descartar
 // casos), el avance mientras la IA califica y el resultado de cada caso: criterios Si/No,
 // resumen y análisis. El Analista solo consulta; el Coordinador además exporta a Excel.
+// Con la ponderación de calidad: nota de cada caso (matriz, escenario, errores graves),
+// resumen por analista, ajustes manuales y envío a Qualtrics.
 
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { LucideAngularModule } from 'lucide-angular';
@@ -8,16 +10,31 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AlmaCheckboxComponent } from '../../shared/components/alma-checkbox.component';
 import { AlmaLoaderComponent } from '../../shared/components/alma-loader.component';
-import { CampanaCasosDetalle, Caso, MonitorIaCasosApi } from './casos.api';
-import { ETIQUETA_FLUJO, claseRespuesta, coberturaVigente, descargar, estadoCampanaCasos, estadoCaso } from './casos.domain';
+import { CampanaCasosDetalle, Caso, ConfiguracionQualtrics, MonitorIaCasosApi } from './casos.api';
+import { CasoPonderacionComponent } from './caso-ponderacion.component';
+import {
+  ETIQUETA_FLUJO,
+  textoSegmento,
+  claseRespuesta,
+  coberturaVigente,
+  descargar,
+  estadoCampanaCasos,
+  estadoCaso,
+  estadoQualtrics,
+  numero,
+  textoEscenario,
+} from './casos.domain';
+import { PonderacionResumenComponent } from './ponderacion-resumen.component';
 import { puedeGestionarCampanas } from './monitor-ia.api';
 import { fecha } from './monitor-ia.domain';
 
 const REFRESCO_MS = 3000;
+/** Tras pedir un envío o una verificación (en segundo plano), se sigue consultando este tiempo. */
+const SEGUIR_MS = 30_000;
 
 @Component({
   selector: 'alma-casos-campana-detalle',
-  imports: [LucideAngularModule, AlmaCheckboxComponent, AlmaLoaderComponent],
+  imports: [LucideAngularModule, AlmaCheckboxComponent, AlmaLoaderComponent, CasoPonderacionComponent, PonderacionResumenComponent],
   template: `
     <div class="space-y-4">
       <button type="button" class="glass inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-foreground shadow-[var(--shadow-sm)] hover:text-primary" (click)="volver.emit()">
@@ -153,6 +170,11 @@ const REFRESCO_MS = 3000;
           </section>
         }
 
+        <!-- Nota de calidad -->
+        @if (mostrarResumen()) {
+          <alma-ponderacion-resumen [campana]="c" [qualtrics]="qualtrics()" [puedeGestionar]="puedeGestionar()" (cambio)="alCambiar($event)" />
+        }
+
         <!-- Cumplimiento por criterio -->
         @if (porCriterio().length) {
           <section class="glass rounded-3xl p-5 shadow-[var(--shadow-sm)]">
@@ -195,6 +217,14 @@ const REFRESCO_MS = 3000;
                     <th class="px-3 py-2">Origen / tema</th>
                     <th class="px-3 py-2">Estado</th>
                     <th class="px-3 py-2 text-right">Cumple</th>
+                    @if (hayPonderacion()) {
+                      <th class="px-3 py-2 text-right">Nota</th>
+                      <th class="px-3 py-2 text-right">%</th>
+                      <th class="px-3 py-2">Escenario</th>
+                      <th class="px-3 py-2">Segmento / matriz</th>
+                      <th class="px-3 py-2 text-right" title="Errores graves">Graves</th>
+                      <th class="px-3 py-2">Qualtrics</th>
+                    }
                     <th class="w-8 px-2 py-2"><span class="sr-only">Ver</span></th>
                   </tr>
                 </thead>
@@ -233,8 +263,39 @@ const REFRESCO_MS = 3000;
                           <span [class.text-destructive]="x.cumplidos < (x.total_criterios ?? 0)">{{ x.cumplidos }} / {{ x.total_criterios }}</span>
                         } @else { — }
                       </td>
+                      @if (hayPonderacion()) {
+                        @if (x.ponderacion; as p) {
+                          <td class="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums text-foreground">
+                            @if (p.nota !== null) { {{ numero(p.nota) }}<span class="text-[11px] font-normal text-muted-foreground"> / {{ numero(p.nota_maxima) }}</span> }
+                            @else { <span class="alma-badge bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" title="Falta la respuesta de algún criterio">Incompleto</span> }
+                          </td>
+                          <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ numero(p.porcentaje, ' %') }}</td>
+                          <td class="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">{{ textoEscenario(p.escenario) }}</td>
+                          <td class="min-w-[9rem] px-3 py-2 text-xs">
+                            <p class="text-foreground">{{ textoSegmento(p.segmento) }}@if (p.segmento_manual) { <span class="text-muted-foreground"> · a mano</span> }</p>
+                            <p class="text-muted-foreground">{{ p.nombre_matriz }} · v{{ p.matriz_version }}</p>
+                          </td>
+                          <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums" [class.font-semibold]="p.errores_graves > 0" [class.text-destructive]="p.errores_graves > 0">{{ p.errores_graves }}</td>
+                        } @else {
+                          <td class="px-3 py-2 text-right text-muted-foreground">—</td>
+                          <td class="px-3 py-2 text-right text-muted-foreground">—</td>
+                          <td class="px-3 py-2 text-muted-foreground">—</td>
+                          <td class="px-3 py-2 text-muted-foreground">—</td>
+                          <td class="px-3 py-2 text-right text-muted-foreground">—</td>
+                        }
+                        <td class="px-3 py-2">
+                          @if (x.qualtrics; as q) {
+                            <span class="alma-badge whitespace-nowrap" [class]="estadoQualtrics(q.estado).clase" [attr.title]="q.detalle">
+                              @if (estadoQualtrics(q.estado).enCurso) { <lucide-icon name="loader-2" [size]="12" class="mr-1 animate-spin" /> }
+                              {{ estadoQualtrics(q.estado).texto }}
+                            </span>
+                          } @else if (x.ponderacion?.estado === 'CALIFICADO') {
+                            <span class="text-xs text-muted-foreground">Sin enviar</span>
+                          } @else { <span class="text-muted-foreground">—</span> }
+                        </td>
+                      }
                       <td class="px-2 py-2">
-                        @if (x.resultado || x.error) {
+                        @if (x.resultado || x.error || x.ponderacion) {
                           <button type="button" class="rounded-lg p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                                   [attr.aria-expanded]="abierto() === x.id" [attr.aria-label]="'Ver resultado del caso ' + (x.case_number ?? '')"
                                   (click)="abierto.set(abierto() === x.id ? null : x.id)">
@@ -267,6 +328,9 @@ const REFRESCO_MS = 3000;
                               {{ x.tipo ?? '' }}@if (x.producto) { · {{ x.producto }} } · calificado {{ fecha(x.calificado_en) }} · {{ x.modelo }}
                             </p>
                           }
+                          @if (x.ponderacion || (x.estado === 'CALIFICADO' && hayPonderacion())) {
+                            <alma-caso-ponderacion [caso]="x" [campanaId]="c.id" [editable]="puedeAjustar(x)" (actualizado)="alActualizarCaso($event)" />
+                          }
                         </td>
                       </tr>
                     }
@@ -292,6 +356,10 @@ export class CasosCampanaDetalleComponent {
   protected readonly flujo = ETIQUETA_FLUJO;
   protected readonly estadoCaso = estadoCaso;
   protected readonly claseRespuesta = claseRespuesta;
+  protected readonly numero = numero;
+  protected readonly textoEscenario = textoEscenario;
+  protected readonly estadoQualtrics = estadoQualtrics;
+  protected readonly textoSegmento = textoSegmento;
 
   protected readonly puedeGestionar = computed(() => puedeGestionarCampanas(this.auth));
   protected readonly campana = signal<CampanaCasosDetalle | null>(null);
@@ -302,6 +370,25 @@ export class CasosCampanaDetalleComponent {
   protected readonly abierto = signal<number | null>(null);
 
   protected readonly etiqueta = computed(() => estadoCampanaCasos(this.campana()?.estado ?? ''));
+
+  /** Configuración de Qualtrics (sin credenciales): para habilitar el envío y el enlace al proyecto. */
+  protected readonly qualtrics = signal<ConfiguracionQualtrics | null>(null);
+
+  /** Campañas viejas o sin casos ponderados no muestran las columnas de la nota. */
+  protected readonly hayPonderacion = computed(() => {
+    const c = this.campana();
+    return !!c && (!!c.ponderacion_resumen || c.casos.some((x) => !!x.ponderacion || !!x.qualtrics));
+  });
+
+  protected readonly terminada = computed(() => ['TERMINADA', 'ERROR'].includes(this.campana()?.estado ?? ''));
+
+  /** La tarjeta aparece si hay nota o si quien gestiona puede calcularla (campañas anteriores a la ponderación). */
+  protected readonly mostrarResumen = computed(
+    () => this.hayPonderacion() || (this.puedeGestionar() && this.terminada() && this.kpis().calificados > 0),
+  );
+
+  private readonly enviando = computed(() => (this.campana()?.casos ?? []).some((x) => x.qualtrics?.estado === 'ENVIANDO'));
+  private seguirHasta = 0;
 
   /** Cobertura con los casos seleccionados de ahora; null en campañas sin «mínimo por producto». */
   protected readonly cobertura = computed(() => {
@@ -368,8 +455,8 @@ export class CasosCampanaDetalleComponent {
     return [...cuenta.entries()].map(([clave, c]) => ({ clave, ...c }));
   });
 
-  protected readonly columnas = computed(() =>
-    this.campana()?.estado === 'PREVISUALIZADO' && this.puedeGestionar() ? 8 : 7,
+  protected readonly columnas = computed(
+    () => (this.campana()?.estado === 'PREVISUALIZADO' && this.puedeGestionar() ? 8 : 7) + (this.hayPonderacion() ? 6 : 0),
   );
 
   private temporizador: ReturnType<typeof setInterval> | null = null;
@@ -383,11 +470,40 @@ export class CasosCampanaDetalleComponent {
       });
     });
     this.temporizador = setInterval(() => {
-      if (this.etiqueta().enCurso) void this.cargar(this.campanaId(), false);
+      if (this.etiqueta().enCurso || this.enviando() || Date.now() < this.seguirHasta) {
+        void this.cargar(this.campanaId(), false);
+      }
     }, REFRESCO_MS);
+    void this.cargarQualtrics();
     inject(DestroyRef).onDestroy(() => {
       if (this.temporizador) clearInterval(this.temporizador);
     });
+  }
+
+  private async cargarQualtrics(): Promise<void> {
+    try {
+      this.qualtrics.set(await this.api.qualtrics());
+    } catch {
+      /* sin la configuración, el envío queda deshabilitado */
+    }
+  }
+
+  /** Ajustar la nota: quien gestiona campañas, con la campaña terminada (o con error) y el caso calificado. */
+  protected puedeAjustar(x: Caso): boolean {
+    return this.puedeGestionar() && this.terminada() && x.estado === 'CALIFICADO' && !!x.ponderacion;
+  }
+
+  protected alActualizarCaso(caso: Caso): void {
+    const c = this.campana();
+    if (!c) return;
+    this.campana.set({ ...c, casos: c.casos.map((x) => (x.id === caso.id ? { ...x, ...caso } : x)) });
+    // El resumen (promedios por analista) depende del caso: se trae de nuevo sin mostrar el cargando.
+    void this.cargar(c.id, false);
+  }
+
+  protected alCambiar(evento: { seguir: boolean }): void {
+    if (evento.seguir) this.seguirHasta = Date.now() + SEGUIR_MS;
+    void this.cargar(this.campanaId(), false);
   }
 
   protected claves(calificacion: Record<string, string>): string[] {

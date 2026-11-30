@@ -46,7 +46,7 @@ import { OPERADORES, describirFiltro, limpiarCondiciones } from './casos.domain'
 
       @if (frase(); as f) {
         <p class="rounded-xl bg-[var(--surface-sunken)] px-3 py-2 text-[11px] text-muted-foreground">
-          <span class="font-semibold text-foreground">Entran los casos cuyo </span>{{ f }}.
+          <span class="font-semibold text-foreground">{{ prefijo() }} </span>{{ f }}.
         </p>
       }
     </div>
@@ -60,6 +60,8 @@ export class FiltroCondicionesComponent {
   readonly id = input.required<string>();
   readonly ejemplo = input('');
   readonly vacio = input('Sin condiciones.');
+  /** Inicio de la frase de resumen. */
+  readonly prefijo = input('Entran los casos cuyo');
 
   protected readonly maximo = 20;
   protected readonly operadores = OPERADORES;
