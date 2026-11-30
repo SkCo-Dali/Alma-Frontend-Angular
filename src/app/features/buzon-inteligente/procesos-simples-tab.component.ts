@@ -11,13 +11,22 @@ import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
 import { AlmaSwitchComponent } from '../../shared/components/alma-switch.component';
 import { Buzon, BuzonApi, Categoria, EstadoReglas, Grupo, Proceso, VersionReglas } from './buzon.api';
-import { deRevision, primerParrafo, textoCasilla } from './buzon-casillas';
+import { primerParrafo } from './buzon-casillas';
 import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.component';
 
 @Component({
   selector: 'alma-procesos-simples-tab',
   imports: [NgTemplateOutlet, LucideAngularModule, AlmaSwitchComponent, ProcesoAsistenteComponent],
   styleUrls: ['./buzon-proto.css'],
+  styles: [
+    // Barra de familias: queda fija arriba al hacer scroll, discreta, para saltar o plegar.
+    // top: 0 (no negativo): con un desplazamiento se escondía en parte bajo el encabezado.
+    `.barra-fam { position: sticky; top: 0; z-index: 5; box-shadow: 0 6px 12px -10px rgb(0 0 0 / 0.35);
+                   display: flex; align-items: center; justify-content: space-between; gap: 12px;
+                   padding: 6px 10px 6px 14px; border-radius: 12px; border: 1px solid var(--border);
+                   background: color-mix(in srgb, var(--card) 97%, transparent); backdrop-filter: blur(12px); }
+     .barra-fam .todo { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }`,
+  ],
   template: `
     @if (cargando()) {
       <p class="xs muted">Cargando procesos…</p>
@@ -34,7 +43,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
               @if (buzon().version_reglas) { <span class="badge b-emerald">Vigente v{{ buzon().version_reglas }}</span> }
               @else { <span class="badge b-slate">Sin versión publicada</span> }
             </p>
-            <p class="xs muted" style="margin-top:4px">Cada caso es un proceso con su propio texto. Nova lo reconoce, revisa sus casillas y lo deja salir solo o lo manda a Validar con la casilla que falló.</p>
+            <p class="xs muted" style="margin-top:4px">Cada caso es un proceso con su propio texto. Nova lo reconoce, saca sus datos y lo deja salir solo o lo manda a Validar si algo de lo que pide el texto no se cumple.</p>
           </div>
           <div class="row">
             @if (est()?.borrador && !enAsistente()) {
@@ -51,20 +60,25 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
           <div>
             <div class="ei"><lucide-icon name="workflow" [size]="28" /></div>
             <p class="sm b">Aún no hay procesos nuevos</p>
-            <p class="xs muted" style="max-width:420px;margin:4px auto 12px">Crea uno con el asistente: un nombre, cómo se reconoce, qué tiene que cumplir para salir solo, a dónde va y una prueba con un correo de verdad.</p>
+            <p class="xs muted" style="max-width:420px;margin:4px auto 12px">Crea uno con el asistente: un nombre, cómo se reconoce, qué datos saca, a dónde va y una prueba con un correo de verdad.</p>
             <button type="button" class="btn primary" (click)="abrir(null, 0)"><lucide-icon name="plus" [size]="14" /> Nuevo proceso</button>
           </div>
         </div>
       } @else {
         @if (secciones().familias.length > 1) {
-          <div class="row" style="justify-content:flex-end">
-            <button type="button" class="btn outline sm glass" (click)="alternarTodas()">
-              <lucide-icon name="chevrons-up-down" [size]="13" />
-              {{ todasPlegadas() ? 'Expandir todas' : 'Contraer todas' }}</button>
-          </div>
+          <nav class="barra-fam" aria-label="Familias de procesos">
+            <div class="row xs" style="gap:4px 12px;flex-wrap:wrap;min-width:0">
+              <span class="muted row" style="gap:4px;flex-wrap:nowrap"><lucide-icon name="layers" [size]="12" /> Familias:</span>
+              @for (f of secciones().familias; track f.nombre) {
+                <button type="button" class="linkbtn xs" (click)="irAFamilia(f.nombre)">{{ f.nombre }}</button>
+              }
+            </div>
+            <button type="button" class="btn ghost sm todo" (click)="alternarTodas()">
+              <lucide-icon name="chevrons-up-down" [size]="13" /> {{ todasPlegadas() ? 'Expandir todo' : 'Contraer todo' }}</button>
+          </nav>
         }
         @for (f of secciones().familias; track f.nombre) {
-          <section class="stack" style="gap:8px">
+          <section class="stack" style="gap:8px;scroll-margin-top:56px" [id]="'fam-' + f.nombre">
             <div class="row between">
               <button type="button" class="row on-wall" style="gap:8px;border:0;background:none;padding:0;cursor:pointer;color:inherit;font:inherit"
                 (click)="alternarFamilia(f.nombre)" [attr.aria-expanded]="!plegadas().has(f.nombre)">
@@ -144,11 +158,11 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
               <button type="button" class="btn outline sm" (click)="abrir(p, 0)"><lucide-icon name="pencil" [size]="13" /> Editar</button>
             </div>
           </div>
-          <div class="stack" style="gap:2px">
-            @for (c of casillasDe(p); track $index) {
-              <p class="xs">☑ {{ c }}</p>
+          <div class="row xs" style="gap:4px;flex-wrap:wrap">
+            @for (c of p.campos_extraer; track c.clave) {
+              <span class="key" [title]="c.descripcion">{{ c.clave }}</span>
             } @empty {
-              <p class="xs muted">Sin casillas: sale solo cuando la IA está segura.</p>
+              <span class="muted">Solo etiqueta: no saca datos.</span>
             }
           </div>
           <p class="xxs muted"><lucide-icon name="send" [size]="12" /> {{ destinoDe(p) }}</p>
@@ -279,8 +293,14 @@ export class ProcesosSimplesTabComponent implements OnInit {
     return primerParrafo(p.reglas ?? '') || 'Sin texto: ábrelo y escribe cómo se reconoce.';
   }
 
-  protected casillasDe(p: Proceso): string[] {
-    return (p.revisiones ?? []).filter((r) => r.activa !== false).map((r) => textoCasilla(deRevision(r)));
+  /** Salta a una familia desde la barra fija (y la abre si estaba plegada). */
+  protected irAFamilia(nombre: string): void {
+    this.plegadas.update((s) => {
+      const n = new Set(s);
+      n.delete(nombre);
+      return n;
+    });
+    queueMicrotask(() => document.getElementById('fam-' + nombre)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
   protected destinoDe(p: Proceso): string {

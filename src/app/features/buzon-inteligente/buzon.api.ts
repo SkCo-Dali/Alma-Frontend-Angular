@@ -456,6 +456,24 @@ export interface CampoProceso {
   campos?: string[];
 }
 
+/** Un dato frente a los actuales del proceso, según el texto (POST /procesos/datos-propuestos). */
+export type EstadoDato = 'agregar' | 'cambia' | 'igual' | 'quitar';
+export interface DatoPropuesto {
+  clave: string;
+  estado: EstadoDato;
+  /** Cómo queda si se acepta (conserva lo que configuró el área). */
+  dato: CampoProceso;
+  /** Lo que copiaba antes, si cambia. */
+  antes: string | null;
+  /** Dónde lo usa Nova: si se quita, eso deja de funcionar. */
+  usos: string[];
+}
+export interface DatosPropuestos {
+  datos: DatoPropuesto[];
+  /** El texto no pide datos: los actuales quedan igual. */
+  sin_datos_en_texto: boolean;
+}
+
 export interface Proceso {
   id: string;
   buzon_id: string;
@@ -1433,6 +1451,14 @@ export class BuzonApi {
   /** La IA lee el prompt del área y PROPONE procesos (10–30 s). No guarda nada.
    *  Con `procesoId` (editar un proceso) la propuesta es ese proceso, con su clave y
    *  sus etiquetas: se actualiza, no se crea otro. */
+  /** Datos que salen del texto frente a los actuales del proceso. No guarda nada; sin demo. */
+  datosPropuestos(buzonId: string, prompt: string, procesoId?: string | null): Promise<DatosPropuestos> {
+    return this.api.fetch<DatosPropuestos>(`${BASE}/buzones/${buzonId}/procesos/datos-propuestos`, {
+      method: 'POST',
+      body: JSON.stringify(procesoId ? { prompt, proceso_id: procesoId } : { prompt }),
+    }, 240_000);
+  }
+
   analizarPrompt(buzonId: string, prompt: string, procesoId?: string | null): Promise<PropuestaProcesos> {
     return this.conDemo(
       () =>
