@@ -256,6 +256,8 @@ export class ProcesoAsistenteComponent implements OnInit {
   readonly guardado = output<Proceso>();
   readonly publicadoEv = output<void>({ alias: 'publicado' });
   readonly cerrado = output<void>();
+  /** Proceso nuevo guardado en el borrador (p. ej. al probarlo) que la persona decidió descartar al salir. */
+  readonly descartado = output<Proceso>();
   /** Se probó con un correo (clave del proceso): la ficha lo muestra en esta sesión. */
   readonly probo = output<string>();
 
@@ -594,6 +596,17 @@ export class ProcesoAsistenteComponent implements OnInit {
   }
 
   protected cerrar(): void {
+    // Un proceso nuevo que ya quedó en el borrador (Probar guarda antes de probar) y no se publicó:
+    // se ofrece descartarlo para que no quede colgado en la lista.
+    const g = this.guardadoProc();
+    if (this.esNuevo() && g && !this.publicado()) {
+      if (confirm(`«${g.nombre}» quedó guardado en el borrador (al guardarlo o probarlo).\n\n¿Lo descarto?\nAceptar: se elimina del borrador.\nCancelar: queda en la lista.`)) {
+        this.descartado.emit(g);
+        return;
+      }
+      this.cerrado.emit();
+      return;
+    }
     if (this.sucio() && !this.esNuevo() && !confirm('Tienes cambios sin guardar. ¿Salir sin guardarlos?')) return;
     if (this.sucio() && this.esNuevo() && (this.nombre.trim() || this.texto.trim()) && !confirm('El proceso nuevo no se ha guardado. ¿Salir sin guardarlo?')) return;
     this.cerrado.emit();
