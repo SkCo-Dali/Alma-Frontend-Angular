@@ -56,6 +56,13 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
           </div>
         </div>
       } @else {
+        @if (secciones().familias.length > 1) {
+          <div class="row" style="justify-content:flex-end">
+            <button type="button" class="btn outline sm glass" (click)="alternarTodas()">
+              <lucide-icon name="chevrons-up-down" [size]="13" />
+              {{ todasPlegadas() ? 'Expandir todas' : 'Contraer todas' }}</button>
+          </div>
+        }
         @for (f of secciones().familias; track f.nombre) {
           <section class="stack" style="gap:8px">
             <div class="row between">
@@ -238,6 +245,16 @@ export class ProcesosSimplesTabComponent implements OnInit {
       else n.add(nombre);
       return n;
     });
+  }
+
+  /** Todas las familias están contraídas: el botón ofrece expandirlas. */
+  protected readonly todasPlegadas = computed(() => {
+    const f = this.secciones().familias;
+    return f.length > 0 && f.every((x) => this.plegadas().has(x.nombre));
+  });
+
+  protected alternarTodas(): void {
+    this.plegadas.set(this.todasPlegadas() ? new Set() : new Set(this.secciones().familias.map((f) => f.nombre)));
   }
 
   protected marcarProbado(clave: string): void {
