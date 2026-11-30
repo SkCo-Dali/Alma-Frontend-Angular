@@ -77,9 +77,13 @@ export function correosDeLista(texto: string): { nombre: string; internet_messag
       </div>
       <div class="row">
         <label class="btn outline sm" [class.disabled]="trabajando()">
-          <lucide-icon name="upload" [size]="13" /> {{ trabajando() ? 'Descargando…' : 'Subir lista y guardar' }}
+          <lucide-icon name="upload" [size]="13" /> 1. Subir lista
           <input type="file" accept=".csv,text/csv" hidden [disabled]="trabajando()" (change)="subir($event)" />
         </label>
+        <!-- El selector de carpeta solo abre como respuesta directa a un clic: por eso es otro botón. -->
+        <button type="button" class="btn sm" [disabled]="!correos().length || trabajando()" (click)="guardarEnCarpeta()">
+          <lucide-icon name="download" [size]="13" /> {{ trabajando() ? 'Descargando…' : '2. Elegir carpeta y guardar' }}
+        </button>
         @if (estado(); as e) {
           <span class="xs muted">{{ e }}</span>
         }
@@ -94,6 +98,8 @@ export class DescargarEmlComponent {
   readonly buzon = input.required<Buzon>();
   protected readonly trabajando = signal(false);
   protected readonly estado = signal('');
+  /** Correos de la lista subida (paso 1), a la espera de la carpeta (paso 2). */
+  protected readonly correos = signal<{ nombre: string; internet_message_id: string }[]>([]);
 
   protected async subir(e: Event): Promise<void> {
     const input = e.target as HTMLInputElement;
@@ -103,9 +109,23 @@ export class DescargarEmlComponent {
     try {
       const correos = correosDeLista(await archivo.text());
       if (!correos.length) throw new Error('La lista no trae correos.');
-      // La carpeta se pide antes de descargar; sin esa API (otro navegador) se descargan uno a uno.
+      this.correos.set(correos);
+      this.estado.set(`${correos.length} correo(s) en la lista. Ahora elige la carpeta.`);
+    } catch (err) {
+      this.correos.set([]);
+      this.estado.set('');
+      this.toast.error('No se pudo leer la lista', err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  protected async guardarEnCarpeta(): Promise<void> {
+    const correos = this.correos();
+    if (!correos.length) return;
+    try {
+      // Lo primero del clic: si antes hay otro await, el navegador ya no lo cuenta como gesto.
+      // Sin esa API (otro navegador), se descargan uno a uno.
       const elegir = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<Carpeta> }).showDirectoryPicker;
-      const carpeta = elegir ? await elegir({ mode: 'readwrite' }) : null;
+      const carpeta = elegir ? await elegir.call(window, { mode: 'readwrite' }) : null;
       this.trabajando.set(true);
       let guardados = 0;
       const faltan: string[] = [];
@@ -118,8 +138,8 @@ export class DescargarEmlComponent {
       if (faltan.length) await this.escribir(carpeta, 'faltan.txt', new Blob([faltan.join('\n') + '\n'], { type: 'text/plain' }));
       this.estado.set(`Listo: ${guardados} correo(s) guardado(s)${faltan.length ? `; ${faltan.length} no se pudieron bajar (ver faltan.txt)` : ''}.`);
     } catch (err) {
-      this.estado.set('');
       if ((err as { name?: string })?.name === 'AbortError') return; // cerró el selector de carpeta
+      this.estado.set('');
       this.toast.error('No se pudieron descargar los correos', err instanceof Error ? err.message : String(err));
     } finally {
       this.trabajando.set(false);
