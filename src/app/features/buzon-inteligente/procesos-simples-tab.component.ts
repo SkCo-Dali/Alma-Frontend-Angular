@@ -67,7 +67,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
           </div>
         </div>
       } @else {
-        @if (secciones().familias.length + secciones().sueltos.length > 1) {
+        @if (secciones().familias.length + secciones().sueltos.length + (respaldo() ? 1 : 0) > 1) {
           <nav class="barra-fam" aria-label="Familias y procesos">
             <div class="row xs" style="gap:4px 12px;flex-wrap:wrap;min-width:0">
               @if (secciones().familias.length) {
@@ -76,10 +76,14 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
                   <button type="button" class="linkbtn xs" (click)="irAFamilia(f.nombre)">{{ f.nombre }}</button>
                 }
               }
-              @if (secciones().sueltos.length) {
+              @if (secciones().sueltos.length || respaldo()) {
                 <span class="muted">{{ secciones().familias.length ? '· Sin familia:' : 'Procesos:' }}</span>
                 @for (p of secciones().sueltos; track p.id) {
-                  <button type="button" class="linkbtn xs" (click)="irAProceso(p.clave)">{{ p.nombre }}</button>
+                  <button type="button" class="linkbtn xs" (click)="irA('proc-' + p.clave)">{{ p.nombre }}</button>
+                }
+                <!-- La de respaldo (OTROS): lo que no encaja en ningún proceso. -->
+                @if (respaldo(); as r) {
+                  <button type="button" class="linkbtn xs" (click)="irA('respaldo')" title="Lo que no encaja en ningún proceso">{{ r.clave }}</button>
                 }
               }
             </div>
@@ -117,7 +121,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
 
       @if (respaldo(); as r) {
         <!-- Lo que no encaja en ningún proceso: no tiene prompt, solo se activa o desactiva. -->
-        <article class="glass r-2xl stack" style="padding:14px;gap:6px">
+        <article class="glass r-2xl stack" style="padding:14px;gap:6px;scroll-margin-top:56px" id="respaldo">
           <div class="row" style="flex-wrap:nowrap;gap:10px;align-items:flex-start">
             <span style="width:5px;height:30px;border-radius:999px;flex:none" [style.background]="r.color || '#9E9E9E'"></span>
             <div style="flex:1;min-width:0">
@@ -306,12 +310,12 @@ export class ProcesosSimplesTabComponent implements OnInit {
     return primerParrafo(p.reglas ?? '') || 'Sin texto: ábrelo y escribe cómo se reconoce.';
   }
 
-  /** Salta a una familia desde la barra fija (y la abre si estaba plegada). */
-  /** Salta a un proceso sin familia desde la barra fija. */
-  protected irAProceso(clave: string): void {
-    document.getElementById('proc-' + clave)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  /** Salta desde la barra fija a un proceso sin familia (proc-<clave>) o a la tarjeta de OTROS (respaldo). */
+  protected irA(id: string): void {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  /** Salta a una familia desde la barra fija (y la abre si estaba plegada). */
   protected irAFamilia(nombre: string): void {
     this.plegadas.update((s) => {
       const n = new Set(s);
