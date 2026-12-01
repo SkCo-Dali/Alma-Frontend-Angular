@@ -1678,6 +1678,15 @@ export class BuzonApi {
     );
   }
 
+  /** «Probar con correos reales»: valores de `campos` en los últimos correos con esas etiquetas. */
+  datosRecientes(buzonId: string, etiquetas: string[], campos: string[], limit = 200): Promise<Record<string, unknown>[]> {
+    const q = new URLSearchParams({ etiquetas: etiquetas.join(','), campos: campos.join(','), limit: String(limit) });
+    return this.conDemo(
+      async () => (await this.api.fetch<{ items: Record<string, unknown>[] }>(`${BASE}/buzones/${buzonId}/datos-recientes?${q}`)).items,
+      () => [],
+    );
+  }
+
   filasBase(id: string, q?: string, limit = 50): Promise<{ columnas: string[]; items: FilaBase[] }> {
     const qs = new URLSearchParams({ limit: String(limit) });
     if (q) qs.set('q', q);

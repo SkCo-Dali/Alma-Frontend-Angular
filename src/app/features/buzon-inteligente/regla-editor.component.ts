@@ -11,7 +11,7 @@ import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
 import { Base, BuzonApi, COMPARACIONES, CampoProceso, Cruce, FilaBase, LecturaArchivo, MAX_FILAS_VALIDACION, Persona, ReglaAsignacion } from './buzon.api';
-import { comparacionPara, normaliza, nrm, reconocer, resumenCruces } from './buzon-asignacion';
+import { PruebaCruces, comparacionPara, normaliza, nrm, probarCruces, reconocer, resumenCruces } from './buzon-asignacion';
 
 /** Estado de una búsqueda mientras se edita (prototipo W). */
 export interface BusquedaW {
@@ -159,7 +159,7 @@ const letra = (i: number) => (i < 26 ? LETRAS[i] : LETRAS[Math.floor(i / 26) - 1
               <span class="key" style="min-width:42px;text-align:center">1.º</span>
             }
             <select class="input sm" aria-label="Dato del JSON" [ngModel]="z.campo" (ngModelChange)="cruce(i, { campo: $event })">
-              @for (f of campos(); track f.clave) { <option [value]="f.clave">{{ f.clave }}</option> }
+              @for (f of campos(); track f.clave) { <option [value]="f.clave" [title]="f.descripcion">{{ f.clave }}{{ f.descripcion ? ' · ' + corto(f.descripcion) : '' }}</option> }
               @if (z.campo && !esCampo(z.campo)) { <option [value]="z.campo">{{ z.campo }}</option> }
             </select>
             <span class="muted">↔</span>
@@ -176,6 +176,42 @@ const letra = (i: number) => (i < 26 ? LETRAS[i] : LETRAS[Math.floor(i / 26) - 1
         }
         @if (W.cruces.length > 1) {
           <p class="xxs muted">Encuentra la fila si coincide: <b>{{ resumen(W.cruces) }}</b></p>
+        }
+        @if (W.cruces.length && W.resp && etiquetas().length && rows().length) {
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn outline sm" style="justify-self:start" [disabled]="probando()" (click)="probar()">
+              <lucide-icon name="flask-conical" [size]="13" /> {{ probando() ? 'Probando…' : 'Probar con correos reales' }}
+            </button>
+            <span class="xxs muted">Aplica estos cruces a los últimos 200 correos de {{ etiquetas().join(', ') }} contra toda la base.</span>
+          </div>
+        }
+        @if (errPrueba()) { <p class="err">{{ errPrueba() }}</p> }
+        @if (prueba(); as P) {
+          <div class="sunk r-xl stack" style="padding:10px 12px;gap:8px">
+            @if (!P.total) {
+              <p class="xs muted">No hay correos recientes con datos de estas etiquetas para probar.</p>
+            } @else {
+              <p class="xs b">Con {{ P.total }} correos reales</p>
+              <table class="xs" style="width:100%">
+                <thead><tr><th style="text-align:left">Cruce</th><th>Traen el dato</th><th>Encuentran fila</th><th>Valor más repetido</th></tr></thead>
+                <tbody>
+                  @for (c of P.cruces; track $index) {
+                    <tr><td>{{ c.campo }} ↔ {{ c.columna }}</td><td style="text-align:center">{{ c.viene }}</td><td style="text-align:center">{{ c.encuentra }}</td><td style="text-align:center">{{ c.repetido }} veces</td></tr>
+                  }
+                </tbody>
+              </table>
+              <p class="xs">
+                @for (d of P.destinos; track d.quien) {
+                  <span class="chipo" [title]="d.reconocido ? '' : 'No se reconoce en el equipo'">{{ d.quien }}{{ d.reconocido ? '' : ' (sin reconocer)' }}: {{ d.n }}</span>
+                }
+                <span class="chipo">Sin coincidencia: {{ P.sinCoincidencia }}</span>
+                @if (P.conflicto) { <span class="chipo">Responsables distintos: {{ P.conflicto }}</span> }
+              </p>
+              @for (a of P.avisos; track $index) {
+                <p class="note b-amber"><lucide-icon name="alert-triangle" [size]="13" /> <span>{{ a }}</span></p>
+              }
+            }
+          </div>
         }
         @if (campos().length) {
           <button type="button" class="btn outline sm" style="justify-self:start" (click)="agregarCruce()"><lucide-icon name="plus" [size]="13" /> Agregar cruce</button>
@@ -244,6 +280,8 @@ export class ReglaEditorComponent {
   /** Ofrecer las bases del buzón como opción (no en «Agregar base»). */
   readonly ofrecerBases = input(true);
   readonly buzonId = input.required<string>();
+  /** Etiquetas del grupo: con ellas se toman los correos para «Probar con correos reales». */
+  readonly etiquetas = input<string[]>([]);
   /** Prefijo de los id del formulario (único en la página). */
   readonly idp = input('rb');
   /** Cómo se conecta un archivo de SharePoint (por defecto, crea una base del buzón y la sincroniza). */
@@ -307,6 +345,31 @@ export class ReglaEditorComponent {
   /** «(nit_empresa ↔ NIT y codigo_pac ↔ PC) o razon_social ↔ EMPRESA». */
   protected resumen(cruces: Cruce[]): string {
     return resumenCruces(cruces);
+  }
+
+  // «Probar con correos reales»
+  protected readonly prueba = signal<PruebaCruces | null>(null);
+  protected readonly probando = signal(false);
+  protected readonly errPrueba = signal<string | null>(null);
+
+  protected corto(t: string): string {
+    return t.length > 60 ? t.slice(0, 57) + '…' : t;
+  }
+
+  protected async probar(): Promise<void> {
+    const W = this.w();
+    const campos = [...new Set(W.cruces.map((c) => c.campo).filter(Boolean))];
+    if (!campos.length || !W.resp) return;
+    this.probando.set(true);
+    this.errPrueba.set(null);
+    try {
+      const datos = await this.api.datosRecientes(this.buzonId(), this.etiquetas(), campos);
+      this.prueba.set(probarCruces(W.cruces, W.resp, this.rows(), datos, this.equipo(), this.vinculos()));
+    } catch (e) {
+      this.errPrueba.set(e instanceof Error ? e.message : String(e));
+    } finally {
+      this.probando.set(false);
+    }
   }
 
   constructor() {
