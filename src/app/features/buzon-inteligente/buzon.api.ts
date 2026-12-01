@@ -1249,7 +1249,18 @@ export class BuzonApi {
     return this.conDemo(
       () => this.api.fetch<RecuperarVista>(`${BASE}/buzones/${id}/recuperar/vista`,
         { method: 'POST', body: JSON.stringify({ desde, hasta }) }, 60000),
-      () => ({ correos: [], ya_en_nova: 0, tope: false }),
+      () => ({
+        // Demo: correos ficticios para probar la selección.
+        correos: [1, 2, 3, 4, 5].map((i) => ({
+          graph_message_id: `demo-${i}`, correo_id: i % 2 ? `x-${i}` : null,
+          situacion: (i % 2 ? 'omitido' : 'nuevo') as 'omitido' | 'nuevo',
+          asunto: `Acreditación aporte de prueba ${i}`, remitente: `cliente${i}@ejemplo.co`, remitente_nombre: `Cliente Ficticio ${i}`,
+          recibido_en: new Date(Date.now() - i * 3600000).toISOString(), tiene_adjuntos: i % 2 === 0,
+          categorias: i === 5 ? ['INFORMATIVO'] : [], sugerido: i !== 5,
+        })),
+        ya_en_nova: 1,
+        tope: false,
+      }),
     );
   }
 

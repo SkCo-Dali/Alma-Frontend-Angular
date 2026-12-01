@@ -16,6 +16,7 @@ import { LucideAngularModule } from 'lucide-angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AccessDeniedComponent } from '../../shared/components/access-denied.component';
+import { AlmaCheckboxComponent } from '../../shared/components/alma-checkbox.component';
 import { AlmaLoaderComponent } from '../../shared/components/alma-loader.component';
 import { Buzon, BuzonApi, PERM_ADMIN_BUZON, PERM_PROPIO_BUZON, PERM_VER_BUZON, RecuperarVista, RolMiembro } from './buzon.api';
 import { gradienteBuzon } from './buzon-config.component';
@@ -37,7 +38,7 @@ interface MiembroForm {
 
 @Component({
   selector: 'alma-buzones-page',
-  imports: [VolverInicioComponent, FormsModule, RouterLink, LucideAngularModule, AccessDeniedComponent, AlmaLoaderComponent, DemoBadgeComponent, NuevoBuzonComponent],
+  imports: [VolverInicioComponent, FormsModule, RouterLink, LucideAngularModule, AccessDeniedComponent, AlmaCheckboxComponent, AlmaLoaderComponent, DemoBadgeComponent, NuevoBuzonComponent],
   styleUrls: ['./buzon-proto.css'],
   template: `
     @if (!puedeVer()) {
@@ -248,23 +249,39 @@ interface MiembroForm {
             </div>
             @if (errorRecuperar()) { <p class="err">{{ errorRecuperar() }}</p> }
             @if (vistaRecuperar(); as v) {
-              <div class="row between">
-                <p class="xs muted">
-                  {{ v.correos.length }} sin procesar · {{ elegidos().size }} elegidos
-                  @if (v.ya_en_nova) { · {{ v.ya_en_nova }} ya estaban en Nova }
-                </p>
-                @if (v.correos.length) {
-                  <div class="row">
-                    <button type="button" class="btn ghost sm" (click)="elegirTodos(true)">Todos</button>
-                    <button type="button" class="btn ghost sm" (click)="elegirTodos(false)">Ninguno</button>
-                  </div>
-                }
-              </div>
+              <p class="xs muted">
+                {{ v.correos.length }} {{ v.correos.length === 1 ? 'correo sigue' : 'correos siguen' }} en la carpeta sin procesar.
+                @if (v.ya_en_nova) { {{ v.ya_en_nova }} del rango ya estaban en Nova y no se muestran. }
+                Marca los que quieres que Nova procese.
+              </p>
+              @if (v.correos.length) {
+                <div class="row between sunk r-xl" style="padding:8px 12px;flex-wrap:wrap;gap:8px">
+                  <span class="row xs b" style="gap:8px">
+                    <alma-checkbox ariaLabel="Seleccionar todos"
+                      [checked]="elegidos().size === v.correos.length"
+                      [indeterminate]="elegidos().size > 0 && elegidos().size < v.correos.length"
+                      (checkedChange)="elegirTodos($event)" />
+                    <span style="cursor:pointer" (click)="elegirTodos(elegidos().size !== v.correos.length)">Seleccionar todos</span>
+                  </span>
+                  <span class="xs muted">{{ elegidos().size }} de {{ v.correos.length }} seleccionados</span>
+                  @if (noEtiquetados() && noEtiquetados() < v.correos.length) {
+                    <button type="button" class="btn outline sm" (click)="elegirNoEtiquetados()" title="Los que nadie etiquetó en Outlook">
+                      Marcar solo los no etiquetados ({{ noEtiquetados() }})
+                    </button>
+                  }
+                </div>
+              }
               @if (v.tope) { <p class="xs muted">Se muestran los 500 más recientes: acorta el rango para ver el resto.</p> }
               <div class="stack" style="gap:6px;max-height:50vh;overflow:auto">
                 @for (c of v.correos; track c.graph_message_id) {
-                  <label class="row sunk r-xl" style="padding:8px 12px;flex-wrap:nowrap;align-items:flex-start;cursor:pointer">
-                    <input type="checkbox" [checked]="elegidos().has(c.graph_message_id)" (change)="alternarElegido(c.graph_message_id)" [attr.aria-label]="'Procesar ' + c.asunto" style="margin-top:3px" />
+                  <!-- Toda la fila marca o desmarca el correo. -->
+                  <div class="row sunk r-xl" role="button" tabindex="0" [attr.aria-pressed]="elegidos().has(c.graph_message_id)"
+                    style="padding:8px 12px;flex-wrap:nowrap;align-items:flex-start;cursor:pointer"
+                    [style.outline]="elegidos().has(c.graph_message_id) ? '1px solid var(--primary)' : null"
+                    (click)="alternarElegido(c.graph_message_id)"
+                    (keydown.enter)="alternarElegido(c.graph_message_id)" (keydown.space)="$event.preventDefault(); alternarElegido(c.graph_message_id)">
+                    <alma-checkbox style="margin-top:2px" [ariaLabel]="'Procesar ' + c.asunto"
+                      [checked]="elegidos().has(c.graph_message_id)" (checkedChange)="alternarElegido(c.graph_message_id)" />
                     <div style="min-width:0;flex:1">
                       <p class="sm b trunc">{{ c.asunto || '(sin asunto)' }}</p>
                       <p class="xxs muted trunc">{{ c.remitente_nombre || c.remitente }} · {{ fechaCorta(c.recibido_en) }}@if (c.tiene_adjuntos) { · con adjuntos }</p>
@@ -273,7 +290,7 @@ interface MiembroForm {
                         @if (c.categorias.length) { <span class="chipo" title="Alguien ya lo etiquetó en Outlook">Etiquetado: {{ c.categorias.join(', ') }}</span> }
                       </div>
                     </div>
-                  </label>
+                  </div>
                 } @empty {
                   <p class="xs muted">No hay correos sin procesar en ese rango.</p>
                 }
@@ -283,7 +300,7 @@ interface MiembroForm {
             <div class="row" style="justify-content:flex-end">
               <button type="button" class="btn outline" [disabled]="!!trabajando()" (click)="recuperarDe.set(null)">Cancelar</button>
               <button type="button" class="btn primary" [disabled]="!!trabajando() || !elegidos().size" (click)="recuperar(b)">
-                {{ trabajando() ? 'Enviando…' : 'Procesar ' + elegidos().size + (elegidos().size === 1 ? ' correo' : ' correos') }}
+                {{ trabajando() ? 'Enviando…' : !elegidos().size ? 'Marca al menos un correo' : 'Procesar ' + elegidos().size + (elegidos().size === 1 ? ' correo' : ' correos') }}
               </button>
             </div>
           </div>
@@ -556,8 +573,8 @@ export class BuzonesPageComponent {
     try {
       const v = await this.api.recuperarVista(b.id, rango.desde, rango.hasta);
       this.vistaRecuperar.set(v);
-      // Se sugieren los que nadie etiquetó en Outlook; el usuario ajusta.
-      this.elegidos.set(new Set(v.correos.filter((c) => c.sugerido).map((c) => c.graph_message_id)));
+      // Arranca sin nada marcado: el usuario elige (uno, varios o todos).
+      this.elegidos.set(new Set());
     } catch (e) {
       this.errorRecuperar.set(e instanceof Error ? e.message : String(e));
     } finally {
@@ -570,6 +587,13 @@ export class BuzonesPageComponent {
     if (s.has(id)) s.delete(id);
     else s.add(id);
     this.elegidos.set(s);
+  }
+
+  /** Correos sin etiqueta en Outlook (nadie los gestionó): atajo para marcarlos. */
+  protected readonly noEtiquetados = computed(() => (this.vistaRecuperar()?.correos ?? []).filter((c) => c.sugerido).length);
+
+  protected elegirNoEtiquetados(): void {
+    this.elegidos.set(new Set((this.vistaRecuperar()?.correos ?? []).filter((c) => c.sugerido).map((c) => c.graph_message_id)));
   }
 
   protected elegirTodos(todos: boolean): void {
