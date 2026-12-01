@@ -135,7 +135,7 @@ interface ModalQuitar {
             <div><h2 class="sm b">{{ M.indice === null ? 'Agregar' : 'Editar' }} búsqueda en base · {{ gM?.nombre }}</h2><p class="xs muted">Si ningún cruce encuentra el caso, sigue la siguiente regla y al final el round-robin.</p></div>
             <button type="button" class="btn ghost" aria-label="Cerrar" (click)="cerrarRegla()"><lucide-icon name="x" [size]="16" /></button>
           </div>
-          <alma-regla-editor [w]="M.w" (wChange)="mRegla.set({ ...M, w: $event })" [campos]="camposM()" [equipo]="equipo()" [bases]="bases()" [buzonId]="buzon().id" idp="rb-m" (baseChange)="actualizarBase($event)" />
+          <alma-regla-editor [w]="M.w" (wChange)="mRegla.set({ ...M, w: $event })" [campos]="camposM()" [equipo]="equipo()" [bases]="bases()" [buzonId]="buzon().id" [etiquetas]="gM?.etiquetas ?? []" idp="rb-m" (baseChange)="actualizarBase($event)" />
           @if (M.err) { <p class="err">{{ M.err }}</p> }
           <div class="row between">
             @if (M.indice !== null && gM) {
