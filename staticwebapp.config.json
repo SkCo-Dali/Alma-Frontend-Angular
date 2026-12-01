@@ -11,12 +11,17 @@
     {
       "route": "/app-icons/*",
       "headers": { "cache-control": "public, max-age=604800" }
+    },
+    {
+      "route": "/pwa/*",
+      "headers": { "cache-control": "public, max-age=604800" }
     }
   ],
   "navigationFallback": {
     "rewrite": "/index.html",
     "exclude": [
       "/app-icons/*",
+      "/pwa/*",
       "/*.js",
       "/*.css",
       "/*.map",
@@ -55,6 +60,7 @@
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".woff": "font/woff",
-    ".woff2": "font/woff2"
+    ".woff2": "font/woff2",
+    ".webmanifest": "application/manifest+json"
   }
 }
