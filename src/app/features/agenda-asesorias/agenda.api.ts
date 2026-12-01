@@ -50,6 +50,9 @@ export interface Cita {
   tipo: string;
   tipoTitulo: string;
   canal: string;
+  /** Canal elegido (098) y enlace de la reunión de Teams, si la cita es por Teams. */
+  canalId?: CanalCodigo | null;
+  teamsUrl?: string | null;
   /** AAAA-MM-DD y HH:MM, hora de Colombia. */
   fecha: string;
   hora: string;
@@ -182,8 +185,25 @@ export interface TipoCita {
   Formulario: string | null;
   /** Formulario de datos que pide el sitio (087). null = el del servicio. */
   FormularioDatosId: number | null;
+  /** Canales que ofrece (098), códigos separados por coma. null = se deduce de Canal. */
+  Canales: string | null;
   Orden: number;
   Activo: boolean;
+}
+
+/** Canales de atención (098). Los textos para la persona están en el backend (agenda_canales.py). */
+export type CanalCodigo = 'telefono' | 'teams' | 'whatsapp';
+export const CANALES: { id: CanalCodigo; nombre: string; icono: string }[] = [
+  { id: 'telefono', nombre: 'Llamada telefónica', icono: 'phone' },
+  { id: 'teams', nombre: 'Videollamada por Teams', icono: 'video' },
+  { id: 'whatsapp', nombre: 'Escrita por WhatsApp', icono: 'message-circle' },
+];
+
+/** Canales que ofrece un tipo; los tipos de antes de la 098 (sin Canales) se deducen de su Canal. */
+export function canalesDeTipo(t: Pick<TipoCita, 'Canales' | 'Canal'>): CanalCodigo[] {
+  const lista = (t.Canales ?? '').split(',').map((c) => c.trim()).filter((c): c is CanalCodigo => CANALES.some((x) => x.id === c));
+  if (lista.length) return CANALES.map((c) => c.id).filter((id) => lista.includes(id));
+  return [/whatsapp|escrit/i.test(t.Canal ?? '') ? 'whatsapp' : 'telefono'];
 }
 
 /**
@@ -200,9 +220,12 @@ export const PALETA_TIPOS: { valor: string; nombre: string }[] = [
   { valor: '#8c9e2a', nombre: 'Oliva' },
 ];
 
-export type TipoNuevo = Partial<TipoCita> & {
-  ServicioId: number; Slug: string; Titulo: string; Canal: string; asignarATodos: boolean;
+export type TipoNuevo = Partial<Omit<TipoCita, 'Canales'>> & {
+  ServicioId: number; Slug: string; Titulo: string; Canal: string; asignarATodos: boolean; Canales: CanalCodigo[];
 };
+
+/** Cambios de un tipo para el PATCH: Canales va como arreglo de códigos. */
+export type CambiosTipo = Partial<Omit<TipoCita, 'Canales'>> & { Canales?: CanalCodigo[] };
 
 export interface Turno {
   Id?: number;
@@ -441,7 +464,7 @@ export class AgendaApi {
     return this.api.fetch<Configuracion>(`${BASE}/configuracion`);
   }
 
-  actualizarTipo(id: number, campos: Partial<TipoCita>): Promise<void> {
+  actualizarTipo(id: number, campos: CambiosTipo): Promise<void> {
     return this.api.fetch(`${BASE}/tipos/${id}`, { method: 'PATCH', body: JSON.stringify(campos) });
   }
 

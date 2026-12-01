@@ -73,11 +73,8 @@ let secuencia = 0;
         <!-- Documento -->
         <div class="rounded-2xl border border-border/60 p-4">
           <h4 class="mb-1 text-sm font-semibold text-foreground">Documento de identidad</h4>
-          <p class="mb-3 text-[11px] text-muted-foreground">Nombre completo, correo, celular y la autorización de datos se piden siempre.</p>
+          <p class="mb-3 text-[11px] text-muted-foreground">Nombre completo, correo, celular y la autorización de datos se piden siempre. El documento del titular también es obligatorio: con él se controla que cada persona tenga una sola cita activa.</p>
           <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <label class="flex items-center gap-1.5 text-xs text-foreground">
-              <input type="checkbox" [checked]="b().docRequerido" (change)="cambiar({ docRequerido: $any($event.target).checked })" /> Obligatorio
-            </label>
             <span class="text-[11px] text-muted-foreground">Acepta:</span>
             @for (d of tiposDocumento; track d.valor) {
               <label class="flex items-center gap-1.5 text-xs text-foreground">
@@ -251,7 +248,7 @@ export class FormularioEditorComponent {
       nombre: f?.Nombre ?? (copia ? `Copia de ${copia.Nombre}`.slice(0, 150) : ''),
       descripcion: (f ?? copia)?.Descripcion ?? '',
       activo: f?.Activo ?? true,
-      docRequerido: doc.requerido ?? true,
+      docRequerido: true,   // siempre obligatorio desde la 098
       docTipos: doc.tipos?.length ? [...doc.tipos] : ['CC', 'CE'],
       etiquetaTipo: doc.etiquetaTipo ?? '',
       etiquetaNumero: doc.etiquetaNumero ?? '',
@@ -332,7 +329,7 @@ export class FormularioEditorComponent {
       return;
     }
     const definicion: FormularioServicio = {
-      documento: { requerido: b.docRequerido, tipos: b.docTipos, etiquetaTipo: b.etiquetaTipo.trim() || undefined,
+      documento: { requerido: true, tipos: b.docTipos, etiquetaTipo: b.etiquetaTipo.trim() || undefined,
                    etiquetaNumero: b.etiquetaNumero.trim() || undefined },
       preguntas: b.preguntas.map(aDefinicion),
     };
