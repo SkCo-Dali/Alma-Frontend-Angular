@@ -159,7 +159,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
     }
 
     @if (eliminarDe(); as p) {
-      <div class="scrim" (click)="$event.target === $event.currentTarget && !eliminando() && eliminarDe.set(null)">
+      <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !eliminando() && eliminarDe.set(null)">
         <div class="modal solid sm" role="dialog" aria-modal="true" aria-label="Eliminar proceso">
           <div class="row between">
             <h2 class="sm b">¿Eliminar «{{ p.nombre }}»?</h2>

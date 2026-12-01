@@ -113,7 +113,7 @@ export function gradienteBuzon(b: Pick<Buzon, 'tipo_cuenta'>): string {
       </div>
 
       @if (modulosAbierto()) {
-        <div class="scrim" (click)="$event.target === $event.currentTarget && modulosAbierto.set(false)">
+        <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : modulosAbierto.set(false)">
           <div class="modal solid" role="dialog" aria-modal="true" aria-label="Activar módulo">
             <div class="row between">
               <div><h2 class="sm b">Activar módulo</h2><p class="xs muted">Cada módulo agrega su pestaña al buzón. Desactivarlo conserva su configuración.</p></div>
