@@ -109,8 +109,9 @@ import { VolverInicioComponent } from '../../shared/components/volver-inicio.com
               @if (buzonId) {
                 <div class="flex items-center gap-2">
                   <label class="sr-only" for="tm-mes">Mes</label>
-                  <input id="tm-mes" class="alma-input w-40" type="month" [value]="mes()"
-                    (change)="cambiarMes($any($event.target).value)" />
+                  <select id="tm-mes" class="alma-input w-44" [value]="mes()" (change)="cambiarMes($any($event.target).value)">
+                    @for (o of meses; track o.valor) { <option [value]="o.valor" [selected]="o.valor === mes()">{{ o.nombre }}</option> }
+                  </select>
                   <button type="button" class="alma-btn alma-btn-outline h-9 px-3 text-sm" [disabled]="!tabla() || descargando()" (click)="descargar()">
                     <lucide-icon [name]="descargando() ? 'loader-2' : 'download'" [size]="14" [class.animate-spin]="descargando()" /> Descargar Excel
                   </button>
@@ -126,7 +127,7 @@ import { VolverInicioComponent } from '../../shared/components/volver-inicio.com
                 <p class="p-8 text-center text-sm text-muted-foreground">No llegaron correos en {{ t.titulo }}.</p>
               } @else {
                 <div class="overflow-x-auto">
-                  <table class="alma-table text-xs">
+                  <table class="alma-table text-xs" style="width:auto;min-width:24rem">
                     <thead>
                       <tr>
                         <th class="sticky left-0 z-10 bg-[var(--card)]">Analista / destino</th>
@@ -176,6 +177,14 @@ export class MetricasBuzonComponent {
   protected readonly alto = 190;
   // Tabla mensual por destino
   protected readonly mes = signal(((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)(new Date()));
+  /** Los últimos 12 meses, del actual hacia atrás. */
+  protected readonly meses = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - i);
+    const nombre = d.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' }).replace(' de ', ' ');
+    return { valor: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, nombre: nombre.charAt(0).toUpperCase() + nombre.slice(1) };
+  });
   protected readonly tabla = signal<TablaMensual | null>(null);
   protected readonly cargandoTabla = signal(false);
   protected readonly descargando = signal(false);
