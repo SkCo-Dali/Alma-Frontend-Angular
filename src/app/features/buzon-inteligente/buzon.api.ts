@@ -893,9 +893,14 @@ export interface LecturaArchivo {
   total_filas: number;
   muestra: FilaBase[];
   titulo: string | null;
-  /** Solo en /bases/leer: hasta 500 filas (importación del equipo). */
+  /** Solo en /bases/leer: todas las filas hasta MAX_FILAS_VALIDACION (validar la base, importar el equipo). */
   filas?: FilaBase[];
+  /** El archivo tiene más filas que MAX_FILAS_VALIDACION: la validación es parcial. */
+  filas_truncadas?: boolean;
 }
+
+/** Filas que el backend entrega para validar una base completa (igual que en alma-backend). */
+export const MAX_FILAS_VALIDACION = 20000;
 
 export interface ResultadoCarga extends LecturaArchivo {
   aceptada: boolean;

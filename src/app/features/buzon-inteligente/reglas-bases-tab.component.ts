@@ -7,7 +7,7 @@
 import { Component, computed, effect, inject, input, model, signal } from '@angular/core';
 import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
-import { Base, Buzon, BuzonApi, Categoria, Cruce, FilaBase, Grupo, Persona, Proceso, ReglaAsignacionIn, ResultadoAsignacion } from './buzon.api';
+import { Base, Buzon, BuzonApi, Categoria, Cruce, FilaBase, Grupo, MAX_FILAS_VALIDACION, Persona, Proceso, ReglaAsignacionIn, ResultadoAsignacion } from './buzon.api';
 import { aGrupoIn, resumenCruces } from './buzon-asignacion';
 import { camposDeGrupo, sinActivosTxt } from './asignacion-ui';
 import { BaseCardComponent, UsoBase } from './base-card.component';
@@ -303,7 +303,7 @@ export class ReglasBasesTabComponent {
       if (w.lectura) this.filasModal.set(w.lectura.filas ?? w.lectura.muestra);
       else if (w.baseId) {
         const id = w.baseId;
-        void this.api.filasBase(id, undefined, 500).then((r) => this.mBase()?.w.baseId === id && this.filasModal.set(r.items)).catch(() => undefined);
+        void this.api.filasBase(id, undefined, MAX_FILAS_VALIDACION).then((r) => this.mBase()?.w.baseId === id && this.filasModal.set(r.items)).catch(() => undefined);
       } else this.filasModal.set([]);
     });
   }

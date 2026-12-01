@@ -10,7 +10,7 @@ import { Component, computed, effect, inject, input, model, output, signal } fro
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
-import { Base, BuzonApi, COMPARACIONES, CampoProceso, Cruce, FilaBase, LecturaArchivo, Persona, ReglaAsignacion } from './buzon.api';
+import { Base, BuzonApi, COMPARACIONES, CampoProceso, Cruce, FilaBase, LecturaArchivo, MAX_FILAS_VALIDACION, Persona, ReglaAsignacion } from './buzon.api';
 import { comparacionPara, normaliza, nrm, reconocer, resumenCruces } from './buzon-asignacion';
 
 /** Estado de una búsqueda mientras se edita (prototipo W). */
@@ -210,6 +210,9 @@ const letra = (i: number) => (i < 26 ? LETRAS[i] : LETRAS[Math.floor(i / 26) - 1
           <div class="stat"><p class="l">Responsable vacío</p><p class="v">{{ V.vac }}</p></div>
           <div class="stat"><p class="l">Repetidos con otro responsable</p><p class="v">{{ V.dup }}</p></div>
         </div>
+        @if (V.total < total()) {
+          <p class="xxs muted">Calculado sobre las primeras {{ V.total }} de {{ total() }} filas.</p>
+        }
         @if (V.desc.length) {
           <p class="note b-amber"><lucide-icon name="user-x" [size]="13" /> <span>No se reconocen en el equipo (ni por correo, ni por nombre, ni por carpeta). Vincúlalos o esos casos seguirán a la siguiente regla:</span></p>
           <div class="stack" style="gap:6px">
@@ -314,7 +317,7 @@ export class ReglaEditorComponent {
       if (!id || !b?.columnas.length || this.filasPorBase()[id]) return;
       this.filasPorBase.update((m) => ({ ...m, [id]: [] }));
       void this.api
-        .filasBase(id, undefined, 500)
+        .filasBase(id, undefined, MAX_FILAS_VALIDACION)
         .then((r) => this.filasPorBase.update((m) => ({ ...m, [id]: r.items })))
         .catch(() => this.filasPorBase.update(({ [id]: _x, ...m }) => m));
     });
