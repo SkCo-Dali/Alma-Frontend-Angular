@@ -18,8 +18,11 @@ export const routes: Routes = [
       import('./ui/favorites/favorites.component').then((m) => m.FavoritesComponent),
     title: 'Favoritos — Nova',
   },
+  // Ruta vieja del Agente (antes de llamarse Nova): redirige para no romper
+  // enlaces ni favoritos guardados.
+  { path: 'apps/agente-alma', redirectTo: 'apps/agente-nova', pathMatch: 'full' },
   {
-    path: 'apps/agente-alma',
+    path: 'apps/agente-nova',
     loadComponent: () =>
       import('./features/agente-alma/agente-alma-page.component').then(
         (m) => m.AgenteAlmaPageComponent,

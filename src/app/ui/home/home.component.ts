@@ -32,8 +32,8 @@ interface Chip {
 
 const CHIPS: Chip[] = [
   { icon: 'message-square-text', label: 'Consultar un caso', action: '>Quiero consultar el estado de un caso de Salesforce' },
-  { icon: 'bar-chart-3', label: 'Analizar datos', action: '>Ayúdame a analizar datos de la operación' },
-  { icon: 'zap', label: 'Automatizar una tarea', action: '>Quiero crear una automatización para un proceso repetitivo' },
+  { icon: 'percent', label: 'Tasas de créditos', action: '>¿Cuál es la tasa vigente para créditos Skandia?' },
+  { icon: 'book-open', label: 'Consultar un proceso', action: '>Quiero consultar un proceso de Servicio al Cliente' },
 ];
 
 interface Novedad {
@@ -91,10 +91,12 @@ const SPARK = [4, 6, 5, 8, 7, 10, 9, 12];
 /** Widgets del command center: ocultos hasta tener datos reales que mostrar. */
 const MOSTRAR_WIDGETS = false;
 
-/** El Agente aún no está habilitado para el público: la barra y los chips que
- *  dependen de él se ven (misma UI) pero deshabilitados y marcados "Muy pronto".
- *  Un chip con ruta interna (sin '>') sigue vivo. */
-const AGENTE_LISTO = false;
+/** Ruta del Agente Nova y permiso que la habilita (el slug interno sigue siendo
+ *  'agente-alma': es el de los roles en la BD). Sin el permiso, la barra y los
+ *  chips que dependen del Agente se ven (misma UI) pero deshabilitados; un chip
+ *  con ruta interna (sin '>') sigue vivo. */
+export const RUTA_AGENTE = '/apps/agente-nova';
+const PERMISO_AGENTE = 'app.agente-alma.view';
 
 /** Aviso «Alma ahora es Nova» sobre el saludo: retirar 2–4 semanas después del lanzamiento. */
 const AVISO_TRANSICION = true;
@@ -131,7 +133,7 @@ const MAX_TUS_APPS = 5;
         <span aria-hidden="true" class="mt-3 h-1 w-12 rounded-full bg-primary compacto:mt-2"></span>
       </div>
 
-      <!-- Tarjeta principal: pedirle algo a Nova (deshabilitada mientras el Agente no esté listo) -->
+      <!-- Tarjeta principal: pedirle algo a Nova (deshabilitada sin acceso al Agente) -->
       <section
         class="spk-card mt-8 flex w-full max-w-5xl flex-col items-center gap-2 p-5 sm:p-7 md:flex-row md:gap-6 compacto:mt-4 compacto:p-5"
       >
@@ -141,7 +143,7 @@ const MAX_TUS_APPS = 5;
           </h2>
           <form
             class="spk-prompt mt-5 flex w-full items-center gap-2 rounded-2xl py-1.5 pl-4 pr-1.5"
-            [class.opacity-85]="!agenteListo"
+            [class.opacity-85]="!agenteListo()"
             (submit)="$event.preventDefault(); enviarPrompt()"
           >
             <lucide-icon name="sparkles" [size]="18" class="shrink-0 text-primary" />
@@ -149,7 +151,7 @@ const MAX_TUS_APPS = 5;
               type="text"
               name="prompt"
               [(ngModel)]="prompt"
-              [disabled]="!agenteListo"
+              [disabled]="!agenteListo()"
               placeholder="Cuéntame qué necesitas…"
               aria-label="Pregúntale o pídele algo a Nova"
               autocomplete="off"
@@ -157,7 +159,7 @@ const MAX_TUS_APPS = 5;
             />
             <button
               type="submit"
-              [disabled]="!agenteListo"
+              [disabled]="!agenteListo()"
               class="flex h-11 w-12 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-colors enabled:hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               aria-label="Enviar a Nova"
             >
@@ -165,16 +167,16 @@ const MAX_TUS_APPS = 5;
             </button>
           </form>
 
-          <!-- Acciones frecuentes: las que dependen del Agente se ven pero esperan -->
+          <!-- Acciones frecuentes: las que dependen del Agente piden acceso a él -->
           <div class="mt-4 flex flex-wrap items-center gap-2.5">
             @for (chip of chips; track chip.label) {
               <button
                 type="button"
                 class="spk-chip"
-                [disabled]="esDelAgente(chip) && !agenteListo"
-                [class.opacity-65]="esDelAgente(chip) && !agenteListo"
-                [class.cursor-not-allowed]="esDelAgente(chip) && !agenteListo"
-                [title]="esDelAgente(chip) && !agenteListo ? 'Disponible muy pronto con el Agente Nova' : ''"
+                [disabled]="esDelAgente(chip) && !agenteListo()"
+                [class.opacity-65]="esDelAgente(chip) && !agenteListo()"
+                [class.cursor-not-allowed]="esDelAgente(chip) && !agenteListo()"
+                [title]="esDelAgente(chip) && !agenteListo() ? 'Tu rol no tiene acceso al Agente Nova' : ''"
                 (click)="accionChip(chip)"
               >
                 <span class="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10">
@@ -188,13 +190,13 @@ const MAX_TUS_APPS = 5;
 
         <!-- Esfera de Nova con el estado del Agente -->
         <div class="order-1 flex shrink-0 flex-col items-center md:order-2">
-          @if (!agenteListo) {
+          @if (!agenteListo()) {
             <span
               class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-foreground"
-              title="El Agente Nova se activará muy pronto: desde aquí podrás pedirle todo esto."
+              title="Tu rol no tiene acceso al Agente Nova. Pídelo a tu administrador en Accesos."
             >
               <span class="h-1.5 w-1.5 rounded-full bg-primary"></span>
-              Agente · Muy pronto
+              Agente · Sin acceso
             </span>
           }
           <!-- En móvil la esfera va más pequeña para no empujar la barra fuera de la vista. -->
@@ -457,7 +459,8 @@ export class HomeComponent {
 
   protected prompt = '';
   protected readonly mostrarWidgets = MOSTRAR_WIDGETS;
-  protected readonly agenteListo = AGENTE_LISTO;
+  /** El chat con Nova se habilita en Inicio para quien tiene acceso al Agente. */
+  protected readonly agenteListo = computed(() => this.auth.hasPermission(PERMISO_AGENTE));
   protected readonly avisoTransicion = AVISO_TRANSICION;
 
   /** Un chip "es del Agente" cuando su acción es un prompt (empieza con '>'). */
@@ -513,14 +516,14 @@ export class HomeComponent {
   protected readonly sparkArea = sparkPath(true);
 
   protected enviarPrompt(): void {
-    if (!this.agenteListo) return;
+    if (!this.agenteListo()) return;
     const texto = this.prompt.trim();
     this.irAlAgente(texto || undefined);
   }
 
   protected accionChip(chip: Chip): void {
     if (this.esDelAgente(chip)) {
-      if (this.agenteListo) this.irAlAgente(chip.action.slice(1));
+      if (this.agenteListo()) this.irAlAgente(chip.action.slice(1));
       return; // deshabilitado: el botón ya lo comunica
     }
     void this.router.navigateByUrl(chip.action);
@@ -531,7 +534,7 @@ export class HomeComponent {
     else if (a.to) void this.router.navigateByUrl(a.to);
   }
 
-  /** Abre el Agente Alma; si hay texto, el chat lo envía apenas cargue. */
+  /** Abre el Agente Nova; si hay texto, el chat lo envía apenas cargue. */
   private irAlAgente(texto?: string): void {
     if (texto) {
       try {
@@ -541,7 +544,7 @@ export class HomeComponent {
       }
     }
     this.prompt = '';
-    void this.router.navigateByUrl('/apps/agente-alma');
+    void this.router.navigateByUrl(RUTA_AGENTE);
   }
 }
 
