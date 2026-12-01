@@ -39,7 +39,7 @@ const ICONO_AVISO: Record<TonoAviso, string> = {
 };
 
 const ID_AGENTE = 'app-agente-alma';
-const RUTA_AGENTE = '/apps/agente-alma';
+const RUTA_AGENTE = '/apps/agente-nova';
 
 /** Filas visibles en la isla expandida (el resto se resume en «y N más»). */
 const MAX_FILAS = 3;
