@@ -47,6 +47,39 @@ export interface MiembroBuzon {
   rol: RolMiembro;
 }
 
+/** Un correo de la carpeta que Nova no procesó (pausa o desconexión). */
+export interface CorreoRecuperable {
+  graph_message_id: string;
+  correo_id: string | null;
+  /** nuevo: nunca entró a Nova · omitido: quedó en Ignorados por la pausa o desconexión. */
+  situacion: 'nuevo' | 'omitido';
+  asunto: string;
+  remitente: string;
+  remitente_nombre: string | null;
+  recibido_en: string;
+  tiene_adjuntos: boolean;
+  /** Categorías de Outlook: si tiene, alguien ya lo etiquetó. */
+  categorias: string[];
+  /** Sin categorías: se sugiere procesarlo. */
+  sugerido: boolean;
+}
+
+export interface RecuperarVista {
+  correos: CorreoRecuperable[];
+  /** Los del rango que ya están en Nova (procesados, en cola o ignorados por alguien). */
+  ya_en_nova: number;
+  /** Se alcanzó el máximo (500): acorta el rango. */
+  tope: boolean;
+}
+
+export interface RecuperarResultado {
+  en_cola: number;
+  nuevos: number;
+  recuperados: number;
+  /** Elegidos que entretanto se movieron o se procesaron. */
+  no_disponibles: number;
+}
+
 export interface Buzon {
   id: string;
   nombre: string;
@@ -1202,6 +1235,25 @@ export class BuzonApi {
     return this.conDemo(
       () => this.api.fetch<Buzon & { en_cola?: number }>(`${BASE}/buzones/${id}/desconectar`, { method: 'POST' }),
       () => this.demo.desconectarBuzon(id),
+    );
+  }
+
+  /** Correos que siguen en la carpeta de origen entre `desde` y `hasta` (ISO) y Nova no
+   *  procesó (pausa o desconexión). No toca nada: el usuario elige cuáles recuperar. */
+  recuperarVista(id: string, desde: string, hasta: string): Promise<RecuperarVista> {
+    return this.conDemo(
+      () => this.api.fetch<RecuperarVista>(`${BASE}/buzones/${id}/recuperar/vista`,
+        { method: 'POST', body: JSON.stringify({ desde, hasta }) }, 60000),
+      () => ({ correos: [], ya_en_nova: 0, tope: false }),
+    );
+  }
+
+  /** Pone en la cola los elegidos (ids de Graph de la vista); el worker los procesa. */
+  recuperarCorreos(id: string, desde: string, hasta: string, ids: string[]): Promise<RecuperarResultado> {
+    return this.conDemo(
+      () => this.api.fetch<RecuperarResultado>(`${BASE}/buzones/${id}/recuperar`,
+        { method: 'POST', body: JSON.stringify({ desde, hasta, ids }) }, 60000),
+      () => ({ en_cola: ids.length, nuevos: ids.length, recuperados: 0, no_disponibles: 0 }),
     );
   }
 
