@@ -11,7 +11,7 @@
     "build:dev": "ng build --configuration development --output-hashing all",
     "watch": "ng build --watch --configuration development",
     "check:icons": "node scripts/check-icons.mjs",
-    "test:hl": "node --test \"tests/masesstory-hl/*.test.ts\""
+    "test:hl": "node --import ./tests/masesstory-hl/resolver.mjs --test \"tests/masesstory-hl/*.test.ts\""
   },
   "private": true,
   "dependencies": {
