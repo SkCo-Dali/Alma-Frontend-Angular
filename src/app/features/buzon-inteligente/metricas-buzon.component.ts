@@ -1,5 +1,5 @@
 // Métricas y auditoría del Buzón Inteligente: KPIs, volumen por categoría, serie de
-// 14 días (SVG propio, sin librerías) y la traza de las últimas acciones ejecutadas.
+// 14 días (SVG propio, sin librerías) y la tabla del mes por destino y día (descargable en Excel).
 
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -9,7 +9,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AccessDeniedComponent } from '../../shared/components/access-denied.component';
 import { AlmaLoaderComponent } from '../../shared/components/alma-loader.component';
-import { Buzon, BuzonApi, Metricas, iconoAccion, nombreAccion } from './buzon.api';
+import { Buzon, BuzonApi, Metricas, TablaMensual } from './buzon.api';
 import { DemoBadgeComponent } from './demo-badge.component';
 import { VolverInicioComponent } from '../../shared/components/volver-inicio.component';
 
@@ -99,32 +99,60 @@ import { VolverInicioComponent } from '../../shared/components/volver-inicio.com
             </section>
           </div>
 
-          <!-- Últimas ejecuciones -->
+          <!-- Correos por destino y día del mes (la planilla del área), descargable en Excel -->
           <section class="glass overflow-hidden rounded-2xl shadow-[var(--shadow-sm)]">
-            <div class="flex items-center justify-between border-b border-border/60 px-5 py-3">
-              <h2 class="text-sm font-semibold text-foreground">Últimas acciones ejecutadas</h2>
-              <a routerLink="/apps/buzon-inteligente/bandeja" [queryParams]="{ estado: 'ejecutado' }" class="text-xs font-medium text-primary hover:underline">Ver bandeja</a>
-            </div>
-            @if (!m.ultimas_ejecuciones.length) {
-              <p class="p-8 text-center text-sm text-muted-foreground">Todavía no hay acciones ejecutadas.</p>
-            } @else {
-              <div class="overflow-x-auto">
-                <table class="alma-table">
-                  <thead><tr><th>Cuándo</th><th>Acción</th><th>Correo</th><th>Buzón</th><th>Resultado</th><th>Por</th></tr></thead>
-                  <tbody>
-                    @for (e of m.ultimas_ejecuciones; track e.id) {
-                      <tr>
-                        <td class="whitespace-nowrap text-xs text-muted-foreground">{{ fecha(e.ejecutado_en) }}</td>
-                        <td><span class="inline-flex items-center gap-1.5 text-sm"><lucide-icon [name]="icono(e.tipo)" [size]="14" class="text-primary" /> {{ nombre(e.tipo) }}</span>@if (e.detalle) { <p class="text-[11px] text-muted-foreground">{{ e.detalle }}</p> }</td>
-                        <td class="max-w-72 truncate text-sm">{{ e.asunto }}</td>
-                        <td class="text-xs">{{ e.buzon_nombre }}</td>
-                        <td><span class="alma-badge" [class]="'alma-badge ' + claseResultado(e.resultado)">{{ e.resultado }}</span></td>
-                        <td class="text-xs text-muted-foreground">{{ e.ejecutado_por }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-3">
+              <div>
+                <h2 class="text-sm font-semibold text-foreground">Correos por destino{{ tabla()?.titulo ? ' · ' + tabla()!.titulo : '' }}</h2>
+                <p class="text-[11px] text-muted-foreground">Cuántos correos fueron a cada analista, carpeta o estado cada día (hora Bogotá).</p>
               </div>
+              @if (buzonId) {
+                <div class="flex items-center gap-2">
+                  <label class="sr-only" for="tm-mes">Mes</label>
+                  <input id="tm-mes" class="alma-input w-40" type="month" [value]="mes()"
+                    (change)="cambiarMes($any($event.target).value)" />
+                  <button type="button" class="alma-btn alma-btn-outline h-9 px-3 text-sm" [disabled]="!tabla() || descargando()" (click)="descargar()">
+                    <lucide-icon [name]="descargando() ? 'loader-2' : 'download'" [size]="14" [class.animate-spin]="descargando()" /> Descargar Excel
+                  </button>
+                </div>
+              }
+            </div>
+            @if (!buzonId) {
+              <p class="p-8 text-center text-sm text-muted-foreground">Elige un buzón arriba para ver la tabla del mes.</p>
+            } @else if (cargandoTabla()) {
+              <div class="flex justify-center py-10"><alma-loader [size]="48" label="Armando la tabla…" /></div>
+            } @else if (tabla(); as t) {
+              @if (!t.filas.length) {
+                <p class="p-8 text-center text-sm text-muted-foreground">No llegaron correos en {{ t.titulo }}.</p>
+              } @else {
+                <div class="overflow-x-auto">
+                  <table class="alma-table text-xs">
+                    <thead>
+                      <tr>
+                        <th class="sticky left-0 z-10 bg-[var(--card)]">Analista / destino</th>
+                        @for (d of t.dias; track d) { <th class="text-right tabular-nums">{{ d }}</th> }
+                        <th class="text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (f of t.filas; track f.nombre) {
+                        <tr>
+                          <td class="sticky left-0 z-10 whitespace-nowrap bg-[var(--card)]" [class.font-semibold]="f.tipo === 'persona'" [class.text-muted-foreground]="f.tipo === 'estado'">{{ f.nombre }}</td>
+                          @for (d of t.dias; track d) {
+                            <td class="text-right tabular-nums" [class.text-muted-foreground]="!f.por_dia[d]">{{ f.por_dia[d] }}</td>
+                          }
+                          <td class="text-right font-semibold tabular-nums">{{ f.total }}</td>
+                        </tr>
+                      }
+                      <tr class="font-semibold">
+                        <td class="sticky left-0 z-10 bg-[var(--card)]">TOTAL</td>
+                        @for (d of t.dias; track d) { <td class="text-right tabular-nums">{{ t.totales[d] }}</td> }
+                        <td class="text-right tabular-nums">{{ t.total }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              }
             }
           </section>
         }
@@ -146,8 +174,11 @@ export class MetricasBuzonComponent {
 
   protected readonly ancho = 560;
   protected readonly alto = 190;
-  protected readonly icono = iconoAccion;
-  protected readonly nombre = nombreAccion;
+  // Tabla mensual por destino
+  protected readonly mes = signal(((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)(new Date()));
+  protected readonly tabla = signal<TablaMensual | null>(null);
+  protected readonly cargandoTabla = signal(false);
+  protected readonly descargando = signal(false);
 
   protected readonly maxCategoria = computed(() => Math.max(1, ...(this.m()?.por_categoria.map((c) => c.total) ?? [1])));
 
@@ -189,6 +220,7 @@ export class MetricasBuzonComponent {
     this.cargando.set(true);
     try {
       this.m.set(await this.api.metricas(this.buzonId || undefined, Number(this.dias)));
+      void this.cargarTabla();
     } catch (e) {
       this.toast.error('No se pudieron cargar las métricas', e instanceof Error ? e.message : String(e));
     } finally {
@@ -196,15 +228,44 @@ export class MetricasBuzonComponent {
     }
   }
 
+  protected cambiarMes(valor: string): void {
+    if (!/^\d{4}-\d{2}$/.test(valor ?? '')) return;
+    this.mes.set(valor);
+    void this.cargarTabla();
+  }
+
+  private async cargarTabla(): Promise<void> {
+    if (!this.buzonId) {
+      this.tabla.set(null);
+      return;
+    }
+    this.cargandoTabla.set(true);
+    try {
+      this.tabla.set(await this.api.tablaMensual(this.buzonId, this.mes()));
+    } catch (e) {
+      this.tabla.set(null);
+      this.toast.error('No se pudo armar la tabla del mes', e instanceof Error ? e.message : String(e));
+    } finally {
+      this.cargandoTabla.set(false);
+    }
+  }
+
+  protected async descargar(): Promise<void> {
+    const t = this.tabla();
+    if (!t || !this.buzonId) return;
+    this.descargando.set(true);
+    try {
+      await this.api.descargarTablaMensual(this.buzonId, this.mes(), `${t.buzon}_${t.mes}.xlsx`.replace(/[^A-Za-z0-9._-]+/g, '_'));
+    } catch (e) {
+      this.toast.error('No se pudo descargar el Excel', e instanceof Error ? e.message : String(e));
+    } finally {
+      this.descargando.set(false);
+    }
+  }
+
   protected duracion(min: number): string {
     if (min < 1) return `${Math.round(min * 60)} s`;
     if (min < 60) return `${min.toFixed(min < 10 ? 1 : 0)} min`;
     return `${(min / 60).toFixed(1)} h`;
-  }
-  protected fecha(iso: string): string {
-    return new Date(iso).toLocaleString('es-CO', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-  }
-  protected claseResultado(r: string): string {
-    return r === 'ok' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : r === 'error' ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300' : 'bg-slate-500/15 text-slate-600 dark:text-slate-300';
   }
 }
