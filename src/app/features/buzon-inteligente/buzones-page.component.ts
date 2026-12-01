@@ -244,12 +244,14 @@ interface MiembroForm {
               <div class="stack xs" style="gap:4px">
                 <label for="rec-desde">Desde</label>
                 <input id="rec-desde" class="input" type="datetime-local" [value]="recDesde()"
-                  (input)="recDesde.set($any($event.target).value)" (change)="recDesde.set($any($event.target).value)" />
+                  (input)="recDesde.set($any($event.target).value)" (change)="recDesde.set($any($event.target).value)"
+                  (click)="abrirCalendario($event)" />
               </div>
               <div class="stack xs" style="gap:4px">
                 <label for="rec-hasta">Hasta</label>
                 <input id="rec-hasta" class="input" type="datetime-local" [value]="recHasta()"
-                  (input)="recHasta.set($any($event.target).value)" (change)="recHasta.set($any($event.target).value)" />
+                  (input)="recHasta.set($any($event.target).value)" (change)="recHasta.set($any($event.target).value)"
+                  (click)="abrirCalendario($event)" />
               </div>
               <button type="button" class="btn outline sm" [disabled]="buscando()" (click)="buscarRecuperables(b)">
                 <lucide-icon name="search" [size]="13" /> {{ buscando() ? 'Buscando…' : 'Buscar' }}
@@ -564,6 +566,18 @@ export class BuzonesPageComponent {
     this.elegidos.set(new Set());
     this.errorRecuperar.set(null);
     this.recuperarDe.set(b);
+  }
+
+  /** El ícono del calendario de un campo de fecha no abría en algunos navegadores:
+   *  al hacer clic en el campo se abre explícitamente (showPicker). Si el navegador no
+   *  lo permite, el campo se sigue pudiendo escribir. */
+  protected abrirCalendario(ev: MouseEvent): void {
+    const campo = ev.target as HTMLInputElement & { showPicker?: () => void };
+    try {
+      campo.showPicker?.();
+    } catch {
+      /* sin soporte o sin gesto del usuario: queda la escritura */
+    }
   }
 
   /** Pone el rango «últimas N horas hasta ahora» y busca. */
