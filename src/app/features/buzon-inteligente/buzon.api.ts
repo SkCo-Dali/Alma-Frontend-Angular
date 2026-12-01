@@ -426,6 +426,19 @@ export interface ResumenSync {
   duracion_ms: number;
 }
 
+/** Tabla mensual de Métricas: correos por destino y día (hora Bogotá). */
+export interface TablaMensual {
+  buzon: string;
+  /** «2026-11» */
+  mes: string;
+  /** «Noviembre 2026» */
+  titulo: string;
+  dias: number[];
+  filas: { nombre: string; tipo: 'persona' | 'carpeta' | 'etiqueta' | 'estado'; por_dia: Record<string, number>; total: number }[];
+  totales: Record<string, number>;
+  total: number;
+}
+
 export interface Metricas {
   total: number;
   por_estado: Record<string, number>;
@@ -1452,6 +1465,53 @@ export class BuzonApi {
       () => this.api.fetch<Correo>(`${BASE}/correos/${id}/reclasificar`, { method: 'POST' }, ESPERA_LARGA_MS),
       () => this.demo.reclasificar(id),
     );
+  }
+
+  /** Correos por destino (analista, carpeta o estado) y día del mes. */
+  tablaMensual(buzonId: string, mes: string): Promise<TablaMensual> {
+    const qs = new URLSearchParams({ buzon_id: buzonId, mes });
+    return this.conDemo(
+      () => this.api.fetch<TablaMensual>(`${BASE}/metricas/tabla?${qs}`),
+      () => {
+        // Demo: datos ficticios.
+        const dias = [3, 4, 5, 6, 7];
+        const fila = (nombre: string, tipo: TablaMensual['filas'][number]['tipo'], base: number) => {
+          const por_dia = Object.fromEntries(dias.map((d, i) => [String(d), base + ((i * 7) % 11)]));
+          return { nombre, tipo, por_dia, total: Object.values(por_dia).reduce((a, b) => a + b, 0) };
+        };
+        const filas = [fila('Analista Ficticia Uno', 'persona', 40), fila('Analista Ficticio Dos', 'persona', 35),
+          fila('Carpeta 2026/NOVIEMBRE', 'carpeta', 12), fila('Sin proceso (OTROS)', 'estado', 20), fila('En Validar', 'estado', 3)];
+        const totales = Object.fromEntries(dias.map((d) => [String(d), filas.reduce((a, f) => a + f.por_dia[String(d)], 0)]));
+        return { buzon: 'Demo', mes, titulo: 'Mes de prueba', dias, filas, totales, total: filas.reduce((a, f) => a + f.total, 0) };
+      },
+    );
+  }
+
+  /** La tabla mensual en Excel. */
+  async descargarTablaMensual(buzonId: string, mes: string, nombre: string): Promise<void> {
+    const token = await this.auth.getAccessToken();
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const base = environment.apiUrl.replace(/\/+$/, '');
+    const qs = new URLSearchParams({ buzon_id: buzonId, mes });
+    const resp = await fetch(`${base}${BASE}/metricas/tabla.xlsx?${qs}`, { headers });
+    if (!resp.ok) {
+      let detalle = `HTTP ${resp.status} al descargar la tabla`;
+      try {
+        detalle = ((await resp.json()) as { detail?: string }).detail ?? detalle;
+      } catch {
+        /* cuerpo no JSON */
+      }
+      throw new Error(detalle);
+    }
+    const url = URL.createObjectURL(await resp.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   metricas(buzonId?: string, dias = 30): Promise<Metricas> {
