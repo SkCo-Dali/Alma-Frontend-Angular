@@ -180,7 +180,7 @@ interface MiembroForm {
       }
 
       @if (confirmacion(); as c) {
-        <div class="scrim" (click)="$event.target === $event.currentTarget && !trabajando() && confirmacion.set(null)">
+        <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !trabajando() && confirmacion.set(null)">
           <div class="modal solid sm" role="dialog" aria-modal="true" [attr.aria-label]="c.accion === 'desconectar' ? 'Desconectar buzón' : 'Eliminar buzón'">
             <div class="row between">
               <h2 class="sm b">{{ c.accion === 'desconectar' ? '¿Desconectar ' + c.buzon.nombre + '?' : '¿Quitar ' + c.buzon.nombre + ' de la App?' }}</h2>
@@ -209,7 +209,7 @@ interface MiembroForm {
       }
 
       @if (reanudarDe(); as b) {
-        <div class="scrim" (click)="$event.target === $event.currentTarget && !trabajando() && reanudarDe.set(null)">
+        <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !trabajando() && reanudarDe.set(null)">
           <div class="modal solid sm" role="dialog" aria-modal="true" aria-label="Reanudar buzón">
             <div class="row between">
               <h2 class="sm b">¿Reanudar {{ b.nombre }}?</h2>
@@ -231,7 +231,7 @@ interface MiembroForm {
       }
 
       @if (recuperarDe(); as b) {
-        <div class="scrim" (click)="$event.target === $event.currentTarget && !buscando() && !trabajando() && recuperarDe.set(null)">
+        <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !buscando() && !trabajando() && recuperarDe.set(null)">
           <div class="modal solid" role="dialog" aria-modal="true" aria-label="Recuperar correos de la carpeta">
             <div class="row between" style="flex-wrap:nowrap;align-items:flex-start">
               <div style="min-width:0">
@@ -324,7 +324,7 @@ interface MiembroForm {
       }
 
       @if (miembrosDe(); as b) {
-        <div class="scrim" (click)="$event.target === $event.currentTarget && cerrarMiembros()">
+        <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : cerrarMiembros()">
           <div class="modal solid" role="dialog" aria-modal="true" aria-label="Miembros del buzón">
             <div class="row between">
               <div><h2 class="sm b">Quién trabaja en {{ b.nombre }}</h2><p class="xs muted">El dueño y el editor configuran el buzón, lo conectan o desconectan y trabajan la bandeja; el revisor solo trabaja la bandeja. Solo el dueño y el administrador deciden quién entra.</p></div>
