@@ -233,19 +233,33 @@ interface MiembroForm {
       @if (recuperarDe(); as b) {
         <div class="scrim" (click)="$event.target === $event.currentTarget && !buscando() && !trabajando() && recuperarDe.set(null)">
           <div class="modal solid" role="dialog" aria-modal="true" aria-label="Recuperar correos de la carpeta">
-            <div class="row between">
-              <div>
+            <div class="row between" style="flex-wrap:nowrap;align-items:flex-start">
+              <div style="min-width:0">
                 <h2 class="sm b">Recuperar correos de {{ b.nombre }}</h2>
                 <p class="xs muted">Busca en «{{ b.carpeta_vigilada }}» los correos que Nova no procesó mientras estuvo pausado o desconectado. Solo aparecen los que siguen en la carpeta: lo que el equipo ya movió no se toca. Elige cuáles procesar.</p>
               </div>
               <button type="button" class="btn ghost" (click)="recuperarDe.set(null)" aria-label="Cerrar"><lucide-icon name="x" [size]="16" /></button>
             </div>
             <div class="row" style="flex-wrap:wrap;align-items:flex-end">
-              <label class="stack xs" style="gap:4px">Desde<input class="input" type="datetime-local" [(ngModel)]="recDesde" /></label>
-              <label class="stack xs" style="gap:4px">Hasta<input class="input" type="datetime-local" [(ngModel)]="recHasta" /></label>
+              <div class="stack xs" style="gap:4px">
+                <label for="rec-desde">Desde</label>
+                <input id="rec-desde" class="input" type="datetime-local" [value]="recDesde()"
+                  (input)="recDesde.set($any($event.target).value)" (change)="recDesde.set($any($event.target).value)" />
+              </div>
+              <div class="stack xs" style="gap:4px">
+                <label for="rec-hasta">Hasta</label>
+                <input id="rec-hasta" class="input" type="datetime-local" [value]="recHasta()"
+                  (input)="recHasta.set($any($event.target).value)" (change)="recHasta.set($any($event.target).value)" />
+              </div>
               <button type="button" class="btn outline sm" [disabled]="buscando()" (click)="buscarRecuperables(b)">
                 <lucide-icon name="search" [size]="13" /> {{ buscando() ? 'Buscando…' : 'Buscar' }}
               </button>
+            </div>
+            <div class="row xs" style="gap:6px;flex-wrap:wrap">
+              <span class="muted">Rango rápido:</span>
+              @for (r of rangosRapidos; track r.horas) {
+                <button type="button" class="btn outline sm" [disabled]="buscando()" (click)="rangoRapido(b, r.horas)">{{ r.nombre }}</button>
+              }
             </div>
             @if (errorRecuperar()) { <p class="err">{{ errorRecuperar() }}</p> }
             @if (vistaRecuperar(); as v) {
@@ -395,8 +409,13 @@ export class BuzonesPageComponent {
   protected readonly elegidos = signal<Set<string>>(new Set());
   protected readonly buscando = signal(false);
   protected readonly errorRecuperar = signal<string | null>(null);
-  protected recDesde = '';
-  protected recHasta = '';
+  protected readonly recDesde = signal('');
+  protected readonly recHasta = signal('');
+  protected readonly rangosRapidos = [
+    { nombre: 'Últimas 24 horas', horas: 24 },
+    { nombre: 'Últimos 3 días', horas: 72 },
+    { nombre: 'Últimos 7 días', horas: 168 },
+  ];
 
   // Miembros
   protected readonly miembrosDe = signal<Buzon | null>(null);
@@ -539,17 +558,26 @@ export class BuzonesPageComponent {
   protected abrirRecuperar(b: Buzon): void {
     const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     const ahora = new Date();
-    this.recHasta = local(ahora);
-    this.recDesde = local(new Date(ahora.getTime() - 3 * 24 * 3600 * 1000));
+    this.recHasta.set(local(ahora));
+    this.recDesde.set(local(new Date(ahora.getTime() - 3 * 24 * 3600 * 1000)));
     this.vistaRecuperar.set(null);
     this.elegidos.set(new Set());
     this.errorRecuperar.set(null);
     this.recuperarDe.set(b);
   }
 
+  /** Pone el rango «últimas N horas hasta ahora» y busca. */
+  protected rangoRapido(b: Buzon, horas: number): void {
+    const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const ahora = new Date();
+    this.recHasta.set(local(ahora));
+    this.recDesde.set(local(new Date(ahora.getTime() - horas * 3600 * 1000)));
+    void this.buscarRecuperables(b);
+  }
+
   private rangoRecuperar(): { desde: string; hasta: string } | null {
-    const desde = new Date(this.recDesde);
-    const hasta = new Date(this.recHasta);
+    const desde = new Date(this.recDesde());
+    const hasta = new Date(this.recHasta());
     if (isNaN(desde.getTime()) || isNaN(hasta.getTime())) {
       this.errorRecuperar.set('Elige las dos fechas.');
       return null;
