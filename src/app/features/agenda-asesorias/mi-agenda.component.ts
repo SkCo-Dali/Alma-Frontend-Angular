@@ -114,7 +114,13 @@ type Rango = 'proximas' | 'pasadas';
                       <div animate.enter="nova-expande" animate.leave="nova-colapsa" class="grid gap-4 md:grid-cols-2">
                         <dl class="grid grid-cols-[minmax(8.5rem,40%)_1fr] gap-x-3 gap-y-1 text-sm">
                           <dt class="text-muted-foreground">Asesoría</dt><dd class="text-foreground">{{ d.tipoTitulo }}</dd>
-                          <dt class="text-muted-foreground">Canal</dt><dd class="text-foreground">{{ d.canal }}</dd>
+                          <dt class="text-muted-foreground">Canal</dt>
+                          <dd class="text-foreground">{{ d.canal }}
+                            @if (d.teamsUrl && d.estado === 'confirmada') {
+                              <a class="ml-1 inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline" [href]="d.teamsUrl" target="_blank" rel="noopener">
+                                <lucide-icon name="video" [size]="13" /> Unirme a Teams</a>
+                            }
+                          </dd>
                           <dt class="text-muted-foreground">Fecha y hora</dt><dd class="text-foreground">{{ fechaLarga(d.fecha) }}, {{ horaBonita(d.hora) }} ({{ d.duracion }} min)</dd>
                           <dt class="text-muted-foreground">Código</dt><dd class="font-mono text-foreground">{{ d.codigo }}</dd>
                           @if (d.datosPurgados) {

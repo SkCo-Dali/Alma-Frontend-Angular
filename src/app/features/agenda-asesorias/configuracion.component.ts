@@ -11,8 +11,8 @@ import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
 import { AlmaLoaderComponent } from '../../shared/components/alma-loader.component';
 import {
-  AgendaApi, Asesor, Configuracion, DIAS_SEMANA, FormularioDatos, FormularioServicio, Servicio, TipoCita, TipoNuevo,
-  PALETA_TIPOS, TurnoEntrada, fechaHoraColombia, identificador, leerFormulario,
+  AgendaApi, Asesor, CANALES, CanalCodigo, Configuracion, DIAS_SEMANA, FormularioDatos, FormularioServicio, Servicio,
+  TipoCita, TipoNuevo, PALETA_TIPOS, TurnoEntrada, canalesDeTipo, fechaHoraColombia, identificador, leerFormulario,
 } from './agenda.api';
 import { FormularioEditorComponent } from './formulario-editor.component';
 import { SelectorColorComponent } from './selector-color.component';
@@ -186,6 +186,19 @@ const CAMPOS_TIPO: { campo: keyof TipoCita; rotulo: string; ayuda: string; min: 
                     @for (f of formulariosActivos(); track f.Id) { <option [value]="f.Id" [selected]="nt.FormularioDatosId === f.Id">{{ f.Nombre }}</option> }
                   </select>
                 </div>
+                <div class="md:col-span-2 xl:col-span-3">
+                  <span class="text-[11px] font-medium text-foreground">Canales que ofrece <span class="text-muted-foreground">(la persona elige uno al agendar)</span></span>
+                  <div class="mt-1 flex flex-wrap gap-2">
+                    @for (c of canalesLista; track c.id) {
+                      <label class="flex h-8 items-center gap-1.5 rounded-xl border border-border/70 px-2.5 text-xs text-foreground"
+                             [class.border-primary]="nt.Canales.includes(c.id)">
+                        <input type="checkbox" [checked]="nt.Canales.includes(c.id)" [disabled]="nt.Canales.length === 1 && nt.Canales.includes(c.id)"
+                               (change)="editarNuevoTipo({ Canales: alternarCanal(nt.Canales, c.id) })" />
+                        <lucide-icon [name]="c.icono" [size]="13" /> {{ c.nombre }}
+                      </label>
+                    }
+                  </div>
+                </div>
                 <div class="md:col-span-2">
                   <label class="text-[11px] font-medium text-foreground" for="nt-res">Resumen <span class="text-muted-foreground">(debajo del título en el sitio)</span></label>
                   <input id="nt-res" class="alma-input mt-0.5 h-8 w-full text-xs" maxlength="300" placeholder="p. ej. Un asesor lo llama a la hora agendada."
@@ -259,7 +272,10 @@ const CAMPOS_TIPO: { campo: keyof TipoCita; rotulo: string; ayuda: string; min: 
               <article class="rounded-2xl border p-4 transition-colors" [class]="cambiosTipo()[t.Id] ? 'border-primary/60 bg-primary/[0.03]' : 'border-border/60'">
                 <header class="mb-3 flex items-center gap-2">
                   <span class="h-3 w-3 shrink-0 rounded-full" [style.background]="valorTipo(t, 'Color')" aria-hidden="true"></span>
-                  <h3 class="mr-auto text-sm font-semibold text-foreground" [class.text-muted-foreground]="!valorTipo(t, 'Activo')">{{ t.Titulo }}</h3>
+                  <h3 class="text-sm font-semibold text-foreground" [class.text-muted-foreground]="!valorTipo(t, 'Activo')">{{ t.Titulo }}</h3>
+                  <span class="mr-auto flex items-center gap-1 text-muted-foreground">
+                    @for (c of canalesTipo(t); track c.id) { <lucide-icon [name]="c.icono" [size]="13" [title]="c.nombre" [attr.aria-label]="c.nombre" /> }
+                  </span>
                   <label class="flex items-center gap-1.5 text-xs text-foreground">
                     <input type="checkbox" [checked]="valorTipo(t, 'Activo')" (change)="cambiarTipo(t, 'Activo', $any($event.target).checked)" /> Activo
                   </label>
@@ -296,6 +312,20 @@ const CAMPOS_TIPO: { campo: keyof TipoCita; rotulo: string; ayuda: string; min: 
                   <span class="text-[11px] font-medium text-foreground">Color</span>
                   <div class="mt-1"><alma-selector-color [color]="valorTipo(t, 'Color')" [etiqueta]="'Color de ' + t.Titulo" (cambio)="cambiarTipo(t, 'Color', $event)" /></div>
                 </div>
+                <div class="mt-3">
+                  <span class="text-[11px] font-medium text-foreground">Canales que ofrece</span>
+                  <div class="mt-1 flex flex-wrap gap-2">
+                    @for (c of canalesLista; track c.id) {
+                      @let marcados = codigosTipo(t);
+                      <label class="flex h-8 items-center gap-1.5 rounded-xl border border-border/70 px-2.5 text-xs text-foreground"
+                             [class.border-primary]="marcados.includes(c.id)">
+                        <input type="checkbox" [checked]="marcados.includes(c.id)" [disabled]="marcados.length === 1 && marcados.includes(c.id)"
+                               (change)="cambiarTipo(t, 'Canales', alternarCanal(marcados, c.id).join(','))" />
+                        <lucide-icon [name]="c.icono" [size]="13" /> {{ c.nombre }}
+                      </label>
+                    }
+                  </div>
+                </div>
                 <label class="mt-3 block text-[11px] font-medium text-foreground" [for]="'t' + t.Id + 'fd'">Formulario de datos <span class="text-muted-foreground">(lo que pide el sitio)</span></label>
                 <select [id]="'t' + t.Id + 'fd'" class="alma-input mt-0.5 h-8 w-full text-xs" (change)="cambiarTipo(t, 'FormularioDatosId', +$any($event.target).value || null)">
                   <option value="" [selected]="!valorTipo(t, 'FormularioDatosId')">El del servicio</option>
@@ -305,7 +335,7 @@ const CAMPOS_TIPO: { campo: keyof TipoCita; rotulo: string; ayuda: string; min: 
                     }
                   }
                 </select>
-                <label class="mt-3 block text-[11px] font-medium text-foreground" [for]="'t' + t.Id + 'conf'">Texto de confirmación ({{ '{' }}celular{{ '}' }} se reemplaza)</label>
+                <label class="mt-3 block text-[11px] font-medium text-foreground" [for]="'t' + t.Id + 'conf'">Texto de confirmación ({{ '{' }}celular{{ '}' }} se reemplaza) <span class="text-muted-foreground">· solo citas sin canal; el correo usa el texto de cada canal</span></label>
                 <input [id]="'t' + t.Id + 'conf'" class="alma-input mt-0.5 h-8 w-full text-xs" maxlength="400"
                        [value]="valorTipo(t, 'TextoConfirmacion') ?? ''" (input)="cambiarTipo(t, 'TextoConfirmacion', $any($event.target).value)" />
                 @if (cambiosTipo()[t.Id]) {
@@ -766,7 +796,9 @@ export class ConfiguracionAgendaComponent {
       this.toast.error('Revise la ventana horaria', 'La hora final debe ser posterior a la inicial.');
       return;
     }
-    if (await this.guardar(() => this.api.actualizarTipo(t.Id, cambios), 'Tipo de cita guardado')) this.descartarTipo(t);
+    const { Canales, ...resto } = cambios;
+    const envio = Canales !== undefined ? { ...resto, Canales: canalesDeTipo({ Canales, Canal: t.Canal }) } : resto;
+    if (await this.guardar(() => this.api.actualizarTipo(t.Id, envio), 'Tipo de cita guardado')) this.descartarTipo(t);
   }
 
   /** El primer color de la paleta que no use otro tipo del servicio. */
@@ -776,6 +808,25 @@ export class ConfiguracionAgendaComponent {
   }
 
   protected readonly formulariosActivos = computed(() => (this.cfg()?.formularios ?? []).filter((f) => f.Activo));
+
+  // ── Canales (098) ──
+  protected readonly canalesLista = CANALES;
+
+  /** Códigos marcados del tipo, con los cambios sin guardar. */
+  protected codigosTipo(t: TipoCita): CanalCodigo[] {
+    return canalesDeTipo({ Canales: this.valorTipo(t, 'Canales'), Canal: t.Canal });
+  }
+
+  protected canalesTipo(t: TipoCita): { id: CanalCodigo; nombre: string; icono: string }[] {
+    const ids = this.codigosTipo(t);
+    return CANALES.filter((c) => ids.includes(c.id));
+  }
+
+  /** Marca o desmarca un canal; nunca deja la lista vacía. */
+  protected alternarCanal(lista: CanalCodigo[], id: CanalCodigo): CanalCodigo[] {
+    const nueva = lista.includes(id) ? lista.filter((c) => c !== id) : [...lista, id];
+    return nueva.length ? CANALES.map((c) => c.id).filter((c) => nueva.includes(c)) : lista;
+  }
   protected readonly canales = computed(() => [...new Set((this.cfg()?.tipos ?? []).map((t) => t.Canal))]);
 
   protected tiposConFormulario(id: number): string[] {
@@ -842,7 +893,8 @@ export class ConfiguracionAgendaComponent {
     // Por defecto, el formulario que ya usan los tipos de ese servicio.
     const comun = this.tiposDe(srv.Id).map((t) => t.FormularioDatosId).find((x) => x != null) ?? null;
     this.nuevoTipo.set({ ServicioId: srv.Id, Titulo: '', Slug: '', slugManual: false, Canal: 'Llamada telefónica', Resumen: '',
-                         Color: this.colorLibre(srv.Id), DuracionMin: 30, FormularioDatosId: comun, asignarATodos: true });
+                         Color: this.colorLibre(srv.Id), DuracionMin: 30, FormularioDatosId: comun, asignarATodos: true,
+                         Canales: ['telefono', 'teams'] });
     setTimeout(() => document.getElementById('nt-titulo')?.focus());
   }
 
