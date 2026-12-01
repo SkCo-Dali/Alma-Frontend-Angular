@@ -191,7 +191,7 @@ const letra = (i: number) => (i < 26 ? LETRAS[i] : LETRAS[Math.floor(i / 26) - 1
             <option value="">Elige la columna…</option>
             @for (c of cols(); track $index) { <option [value]="c">{{ c }}</option> }
           </select>
-          <span class="xxs muted">Debe traer el correo o el nombre de la persona; lo que no coincida se vincula abajo.</span>
+          <span class="xxs muted">Debe traer el correo, el nombre o la carpeta de la persona; lo que no coincida se vincula abajo.</span>
         </div>
         <div class="fld">
           <label class="label" [attr.for]="idp() + '-bk'">Columna de respaldo</label>
@@ -211,7 +211,7 @@ const letra = (i: number) => (i < 26 ? LETRAS[i] : LETRAS[Math.floor(i / 26) - 1
           <div class="stat"><p class="l">Repetidos con otro responsable</p><p class="v">{{ V.dup }}</p></div>
         </div>
         @if (V.desc.length) {
-          <p class="note b-amber"><lucide-icon name="user-x" [size]="13" /> <span>No se reconocen en el equipo (ni por correo ni por nombre). Vincúlalos o esos casos seguirán a la siguiente regla:</span></p>
+          <p class="note b-amber"><lucide-icon name="user-x" [size]="13" /> <span>No se reconocen en el equipo (ni por correo, ni por nombre, ni por carpeta). Vincúlalos o esos casos seguirán a la siguiente regla:</span></p>
           <div class="stack" style="gap:6px">
             @for (v of V.desc; track v) {
               <div class="row" style="flex-wrap:nowrap">

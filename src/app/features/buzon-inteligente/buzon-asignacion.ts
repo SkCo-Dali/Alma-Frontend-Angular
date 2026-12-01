@@ -120,28 +120,37 @@ export function nrm(v: unknown): string {
 }
 
 /** Persona del equipo a la que se refiere un valor de la base: correo, nombre
- *  completo, primer nombre o usuario del correo; o el vínculo guardado. */
-export function reconocer(
+ *  completo, primer nombre o usuario del correo; o el vínculo guardado. Si nada de
+ *  eso coincide, su carpeta («Analista 5» → quien tiene la carpeta «Analista 5»,
+ *  también la última parte de una ruta). Igual que `reconocer` del backend. */
+export function reconocer<T extends Pick<Persona, 'nombre' | 'correo'> & { carpeta?: string | null }>(
   valor: unknown,
-  equipo: Pick<Persona, 'nombre' | 'correo'>[],
+  equipo: T[],
   vinculos?: Record<string, string> | null,
-): Pick<Persona, 'nombre' | 'correo'> | null {
+): T | null {
   const n = nrm(valor);
   if (!n) return null;
   const vinculado = vinculos?.[n];
-  return (
-    equipo.find((p) => {
-      const correo = (p.correo ?? '').toLowerCase();
-      const nombre = p.nombre ?? '';
-      return (
-        (vinculado && correo === vinculado.toLowerCase()) ||
-        nrm(correo) === n ||
-        nrm(nombre) === n ||
-        (nombre && nrm(nombre.split(/\s+/)[0]) === n) ||
-        nrm(correo.split('@')[0]) === n
-      );
-    }) ?? null
-  );
+  const directa = equipo.find((p) => {
+    const correo = (p.correo ?? '').toLowerCase();
+    const nombre = p.nombre ?? '';
+    return (
+      (vinculado && correo === vinculado.toLowerCase()) ||
+      nrm(correo) === n ||
+      nrm(nombre) === n ||
+      (nombre && nrm(nombre.split(/\s+/)[0]) === n) ||
+      nrm(correo.split('@')[0]) === n
+    );
+  });
+  if (directa) return directa;
+  // Vinculado a alguien que ya no está en el equipo: no se adivina por carpeta.
+  if (vinculado) return null;
+  // Si dos personas comparten la carpeta no se sabe cuál es: no se reconoce.
+  const porCarpeta = equipo.filter((p) => {
+    const c = (p.carpeta ?? '').trim();
+    return !!c && (nrm(c) === n || nrm(c.replace(/\\/g, '/').split('/').pop()) === n);
+  });
+  return porCarpeta.length === 1 ? porCarpeta[0] : null;
 }
 
 export function activo(p: Persona | null | undefined, grupoId: string): boolean {
