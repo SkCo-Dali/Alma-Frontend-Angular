@@ -34,11 +34,50 @@ export type RolMiembro = 'editor' | 'revisor' | 'cuenta';
 export type ModoClasificacion = 'prompt' | 'agente';
 export type AlDesactivar = 'respaldo' | 'roundrobin';
 
+/** Respuesta de `/correos-eml?formato=json`: los .eml en base64 y los que no se pudieron bajar. */
+export interface CorreosEml {
+  archivos: { nombre: string; contenido: string }[];
+  faltan: string[];
+}
+
 export interface MiembroBuzon {
   user_id: string | null;
   email: string;
   name?: string | null;
   rol: RolMiembro;
+}
+
+/** Un correo de la carpeta que Nova no procesó (pausa o desconexión). */
+export interface CorreoRecuperable {
+  graph_message_id: string;
+  correo_id: string | null;
+  /** nuevo: nunca entró a Nova · omitido: quedó en Ignorados por la pausa o desconexión. */
+  situacion: 'nuevo' | 'omitido';
+  asunto: string;
+  remitente: string;
+  remitente_nombre: string | null;
+  recibido_en: string;
+  tiene_adjuntos: boolean;
+  /** Categorías de Outlook: si tiene, alguien ya lo etiquetó. */
+  categorias: string[];
+  /** Sin categorías: se sugiere procesarlo. */
+  sugerido: boolean;
+}
+
+export interface RecuperarVista {
+  correos: CorreoRecuperable[];
+  /** Los del rango que ya están en Nova (procesados, en cola o ignorados por alguien). */
+  ya_en_nova: number;
+  /** Se alcanzó el máximo (500): acorta el rango. */
+  tope: boolean;
+}
+
+export interface RecuperarResultado {
+  en_cola: number;
+  nuevos: number;
+  recuperados: number;
+  /** Elegidos que entretanto se movieron o se procesaron. */
+  no_disponibles: number;
 }
 
 export interface Buzon {
@@ -212,13 +251,19 @@ export interface Categoria {
 
 export type CriterioEtiqueta = 'ia' | 'datos';
 export type OrigenRegla = 'ia' | 'user';
-export type OperadorCondicion = '=' | 'contiene' | 'distinto de';
+export type OperadorCondicion = '=' | 'contiene' | 'distinto de' | 'en' | 'vacio' | 'no vacio' | 'empieza por';
 
-export interface CondicionEtiqueta {
+/** Condición sobre un dato que copió la IA. Con «en», `valor` es una lista; con «vacio»
+ *  y «no vacio» no lleva valor. */
+export interface CondicionSimple {
   campo: string;
   op: OperadorCondicion;
-  valor: string;
+  valor?: string | string[];
 }
+
+/** Etiqueta «por datos»: una condición o grupos «todas» (y) / «alguna» (o), anidables
+ *  (alma-backend PR 449). La pantalla vieja solo edita la simple de un operador clásico. */
+export type CondicionEtiqueta = CondicionSimple | { todas: CondicionEtiqueta[] } | { alguna: CondicionEtiqueta[] };
 
 export type CategoriaIn = Omit<Categoria, 'id' | 'buzon_id' | 'correos_30d' | 'orden' | 'proceso_id'> & {
   orden?: number;
@@ -381,6 +426,19 @@ export interface ResumenSync {
   duracion_ms: number;
 }
 
+/** Tabla mensual de Métricas: correos por destino y día (hora Bogotá). */
+export interface TablaMensual {
+  buzon: string;
+  /** «2026-11» */
+  mes: string;
+  /** «Noviembre 2026» */
+  titulo: string;
+  dias: number[];
+  filas: { nombre: string; tipo: 'persona' | 'carpeta' | 'etiqueta' | 'estado'; por_dia: Record<string, number>; total: number }[];
+  totales: Record<string, number>;
+  total: number;
+}
+
 export interface Metricas {
   total: number;
   por_estado: Record<string, number>;
@@ -444,6 +502,24 @@ export interface CampoProceso {
   campos?: string[];
 }
 
+/** Un dato frente a los actuales del proceso, según el texto (POST /procesos/datos-propuestos). */
+export type EstadoDato = 'agregar' | 'cambia' | 'igual' | 'quitar';
+export interface DatoPropuesto {
+  clave: string;
+  estado: EstadoDato;
+  /** Cómo queda si se acepta (conserva lo que configuró el área). */
+  dato: CampoProceso;
+  /** Lo que copiaba antes, si cambia. */
+  antes: string | null;
+  /** Dónde lo usa Nova: si se quita, eso deja de funcionar. */
+  usos: string[];
+}
+export interface DatosPropuestos {
+  datos: DatoPropuesto[];
+  /** El texto no pide datos: los actuales quedan igual. */
+  sin_datos_en_texto: boolean;
+}
+
 export interface Proceso {
   id: string;
   buzon_id: string;
@@ -463,6 +539,81 @@ export interface Proceso {
   causas_validar?: string[];
   /** 069: texto completo de las secciones del prompt que son de este proceso. */
   reglas?: string | null;
+  /** 095: «simple» = un proceso, un prompt (pestaña «Procesos (nuevo)»). Sin la clave = clásico. */
+  modo?: ModoProceso;
+  /** Revisiones de Nova (las «casillas»): se evalúan con código sobre lo que copió la IA. */
+  revisiones?: Revision[];
+  /** Solo para ver juntos en «Procesos (nuevo)» los casos parecidos (p. ej. «4X1000»). No
+   *  cambia cómo clasifica Nova (alma-backend PR 451, migración 096; null = sin familia). */
+  familia?: string | null;
+}
+
+export type ModoProceso = 'clasico' | 'simple';
+
+export type TipoRevision = 'fecha_vigente' | 'iguales' | 'distintos' | 'obligatorios' | 'digitos' | 'empieza_por' | 'no_permitido';
+
+/** Dato que la IA copia para una casilla (095). La clave va en snake_case. */
+export interface DatoRevision {
+  clave: string;
+  descripcion: string;
+}
+
+export interface ParIguales {
+  a: string;
+  b: string;
+  como?: 'numero' | 'texto' | 'palabras';
+  nombre?: string;
+}
+
+/** Una revisión de Nova (alma-backend PR 447 y 450). Si falla, el correo va a Validar con
+ *  `motivo` (plantilla con {dato}, {hoy} y {detalle}); no cambia la etiqueta ni los datos. */
+export interface Revision {
+  nombre: string;
+  activa?: boolean;
+  /** Vacío = todas las etiquetas del proceso. */
+  etiquetas?: string[];
+  /** Solo se revisa si se cumplen TODAS. */
+  si?: CondicionSimple[];
+  tipo: TipoRevision;
+  campo?: string;
+  dias?: number;
+  pares?: ParIguales[];
+  a?: string;
+  b?: string;
+  campos?: string[];
+  cantidad?: number;
+  prefijo?: string;
+  valores?: string[];
+  motivo?: string;
+  datos?: DatoRevision[];
+}
+
+/** Correo del buzón encontrado por asunto, para probar un proceso (095). */
+export interface CorreoEncontrado {
+  id: string;
+  asunto: string;
+  remitente: string;
+  fecha: string | null;
+  adjuntos: boolean;
+}
+
+/** Paso a paso de «probar un correo» con el BORRADOR: no toca Outlook ni guarda nada. */
+export interface PruebaCorreo {
+  asunto: string | null;
+  remitente: string | null;
+  fecha: string | null;
+  proceso: string | null;
+  etiqueta: string | null;
+  confianza: number | null;
+  resumen: string | null;
+  justificacion: string | null;
+  datos: Record<string, unknown>;
+  revisiones: { nombre: string; ok: boolean; motivo: string }[];
+  requiere_humano: boolean;
+  motivo: string;
+  resultado: 'sale' | 'validar' | 'otros';
+  destino: string | null;
+  umbral: number | null;
 }
 
 export interface ProcesoIn {
@@ -477,6 +628,12 @@ export interface ProcesoIn {
   umbral?: number | null;
   causas_validar?: string[];
   reglas?: string | null;
+  /** Solo se cambia si viene. El asistente nuevo SIEMPRE manda «simple» (sin él, el backend responde 409). */
+  modo?: ModoProceso;
+  /** Sin la clave se conserva lo guardado; [] las borra. */
+  revisiones?: Revision[];
+  /** Ver `Proceso.familia`. Solo se cambia si viene; null o "" = sin familia. */
+  familia?: string | null;
 }
 
 /** Editor de procesos de Reglas (061): el proceso con sus etiquetas y su discriminación. */
@@ -484,7 +641,8 @@ export interface ProcesoCompletoIn {
   /** Clave anterior al renombrar; null = proceso nuevo. */
   original: string | null;
   proceso: ProcesoIn;
-  etiquetas: { clave: string; nombre?: string; descripcion: string; criterio: CriterioEtiqueta; condicion?: CondicionEtiqueta | null; origen: OrigenRegla }[];
+  /** `original` = clave anterior de la etiqueta al renombrarla (conserva id, acciones, historial y grupos). */
+  etiquetas: { clave: string; original?: string | null; nombre?: string; descripcion: string; criterio: CriterioEtiqueta; condicion?: CondicionEtiqueta | null; origen: OrigenRegla }[];
   discriminacion?: { con: string; manda: string }[];
 }
 
@@ -492,6 +650,17 @@ export interface ProcesoCompletoIn {
 
 /** [qué cambió, antes, después] del borrador frente a la versión vigente. */
 export type CambioRegla = [string, string, string];
+
+/** «Descartar borrador»: lo descartado, lo que quedó distinto y el detalle. */
+export interface DescarteBorrador {
+  version: number;
+  descartados: CambioRegla[];
+  pendientes: CambioRegla[];
+  procesos_restaurados: string[];
+  procesos_quitados: string[];
+  etiquetas_desactivadas: string[];
+  sin_restaurar: string[];
+}
 
 export interface VersionReglas {
   version: number;
@@ -748,9 +917,14 @@ export interface LecturaArchivo {
   total_filas: number;
   muestra: FilaBase[];
   titulo: string | null;
-  /** Solo en /bases/leer: hasta 500 filas (importación del equipo). */
+  /** Solo en /bases/leer: todas las filas hasta MAX_FILAS_VALIDACION (validar la base, importar el equipo). */
   filas?: FilaBase[];
+  /** El archivo tiene más filas que MAX_FILAS_VALIDACION: la validación es parcial. */
+  filas_truncadas?: boolean;
 }
+
+/** Filas que el backend entrega para validar una base completa (igual que en alma-backend). */
+export const MAX_FILAS_VALIDACION = 20000;
 
 export interface ResultadoCarga extends LecturaArchivo {
   aceptada: boolean;
@@ -785,7 +959,10 @@ export interface FlujoHoy {
   ejecutados: number;
   /** Recepción del más antiguo en Validar. */
   validar_desde: string | null;
-  semana: { fecha: string; ejecutados: number }[];
+  /** Correos llegados en el mes en curso (día de Bogotá), como la tabla de Métricas. */
+  mes?: number;
+  /** Por día de llegada en Bogotá. `llegaron` falta en backends anteriores. */
+  semana: { fecha: string; llegaron?: number; ejecutados: number }[];
 }
 
 export interface AlertaInicio {
@@ -817,10 +994,10 @@ export const PERM_VER_BUZON = 'app.buzon-inteligente.view';
 /** 065: «Dueño de buzón», da de alta y conecta su propio buzón. */
 export const PERM_PROPIO_BUZON = 'app.buzon-inteligente.conectar';
 
-/** Prompt del área: máximo que acepta el backend (BUZON_PROMPT_MAX_CHARS) y desde
- *  cuánto se avisa que es largo (el análisis tarda minutos). */
+/** Prompt del área: máximo que acepta el backend por texto (BUZON_PROMPT_MAX_CHARS) y
+ *  tamaño recomendado de las instrucciones (Procesos avisa desde 110.000). */
 export const PROMPT_MAX_CHARS = 250_000;
-export const PROMPT_LARGO_CHARS = 100_000;
+export const PROMPT_LARGO_CHARS = 130_000;
 
 // ── Exportación (059) ────────────────────────────────────────────────────────
 
@@ -990,15 +1167,19 @@ export function iconoAccion(tipo: string): string {
 /** Texto corto de una acción para chips ("Mover a 4X1000 Davivienda"). */
 /** Umbral propio y acciones activas de una etiqueta, en una línea. */
 export function resumenEtiqueta(c: Categoria): string {
-  const acc = c.acciones.filter((a) => a.activa).map((a) => resumenAccion(a)).join(' · ') || 'Sin acciones';
+  const acc = c.acciones.filter((a) => a.activa).map((a) => resumenAccion(a, c.clave)).join(' · ') || 'Sin acciones';
   return `${c.umbral_confianza != null ? `Umbral propio ${Math.round(c.umbral_confianza * 100)} % · ` : ''}${acc}`;
 }
 
-export function resumenAccion(a: { tipo: string; parametros: Record<string, unknown> }): string {
+/** `etiqueta`: la del correo o la que se edita. «Categorizar» sin categoría propia pone
+ *  esa (así lo ejecuta el backend), no una vacía. */
+export function resumenAccion(a: { tipo: string; parametros: Record<string, unknown> }, etiqueta?: string | null): string {
   const p = a.parametros ?? {};
   switch (a.tipo) {
-    case 'categorizar':
-      return `Etiqueta “${p['categoria'] ?? ''}”`;
+    case 'categorizar': {
+      const nombre = String(p['categoria'] ?? '').trim() || etiqueta || '';
+      return nombre ? `Etiqueta “${nombre}”` : 'Etiqueta del proceso';
+    }
     case 'mover':
       return `Mover a “${p['carpeta'] ?? ''}”`;
     case 'reenviar': {
@@ -1076,7 +1257,8 @@ export class BuzonApi {
     );
   }
 
-  actualizarBuzon(id: string, body: BuzonUpdate): Promise<Buzon> {
+  /** `procesar_pausa` (al reanudar): true = procesar lo que llegó mientras estuvo pausado; sin él se omite. No se guarda. */
+  actualizarBuzon(id: string, body: BuzonUpdate & { procesar_pausa?: boolean }): Promise<Buzon> {
     return this.conDemo(
       () => this.api.fetch<Buzon>(`${BASE}/buzones/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
       () => this.demo.actualizarBuzon(id, body),
@@ -1089,6 +1271,36 @@ export class BuzonApi {
     return this.conDemo(
       () => this.api.fetch<Buzon & { en_cola?: number }>(`${BASE}/buzones/${id}/desconectar`, { method: 'POST' }),
       () => this.demo.desconectarBuzon(id),
+    );
+  }
+
+  /** Correos que siguen en la carpeta de origen entre `desde` y `hasta` (ISO) y Nova no
+   *  procesó (pausa o desconexión). No toca nada: el usuario elige cuáles recuperar. */
+  recuperarVista(id: string, desde: string, hasta: string): Promise<RecuperarVista> {
+    return this.conDemo(
+      () => this.api.fetch<RecuperarVista>(`${BASE}/buzones/${id}/recuperar/vista`,
+        { method: 'POST', body: JSON.stringify({ desde, hasta }) }, 60000),
+      () => ({
+        // Demo: correos ficticios para probar la selección.
+        correos: [1, 2, 3, 4, 5].map((i) => ({
+          graph_message_id: `demo-${i}`, correo_id: i % 2 ? `x-${i}` : null,
+          situacion: (i % 2 ? 'omitido' : 'nuevo') as 'omitido' | 'nuevo',
+          asunto: `Acreditación aporte de prueba ${i}`, remitente: `cliente${i}@ejemplo.co`, remitente_nombre: `Cliente Ficticio ${i}`,
+          recibido_en: new Date(Date.now() - i * 3600000).toISOString(), tiene_adjuntos: i % 2 === 0,
+          categorias: i === 5 ? ['INFORMATIVO'] : [], sugerido: i !== 5,
+        })),
+        ya_en_nova: 1,
+        tope: false,
+      }),
+    );
+  }
+
+  /** Pone en la cola los elegidos (ids de Graph de la vista); el worker los procesa. */
+  recuperarCorreos(id: string, desde: string, hasta: string, ids: string[]): Promise<RecuperarResultado> {
+    return this.conDemo(
+      () => this.api.fetch<RecuperarResultado>(`${BASE}/buzones/${id}/recuperar`,
+        { method: 'POST', body: JSON.stringify({ desde, hasta, ids }) }, 60000),
+      () => ({ en_cola: ids.length, nuevos: ids.length, recuperados: 0, no_disponibles: 0 }),
     );
   }
 
@@ -1273,6 +1485,53 @@ export class BuzonApi {
     );
   }
 
+  /** Correos por destino (analista, carpeta o estado) y día del mes. */
+  tablaMensual(buzonId: string, mes: string): Promise<TablaMensual> {
+    const qs = new URLSearchParams({ buzon_id: buzonId, mes });
+    return this.conDemo(
+      () => this.api.fetch<TablaMensual>(`${BASE}/metricas/tabla?${qs}`),
+      () => {
+        // Demo: datos ficticios.
+        const dias = [3, 4, 5, 6, 7];
+        const fila = (nombre: string, tipo: TablaMensual['filas'][number]['tipo'], base: number) => {
+          const por_dia = Object.fromEntries(dias.map((d, i) => [String(d), base + ((i * 7) % 11)]));
+          return { nombre, tipo, por_dia, total: Object.values(por_dia).reduce((a, b) => a + b, 0) };
+        };
+        const filas = [fila('Analista Ficticia Uno', 'persona', 40), fila('Analista Ficticio Dos', 'persona', 35),
+          fila('Carpeta 2026/NOVIEMBRE', 'carpeta', 12), fila('Sin proceso (OTROS)', 'estado', 20), fila('En Validar', 'estado', 3)];
+        const totales = Object.fromEntries(dias.map((d) => [String(d), filas.reduce((a, f) => a + f.por_dia[String(d)], 0)]));
+        return { buzon: 'Demo', mes, titulo: 'Mes de prueba', dias, filas, totales, total: filas.reduce((a, f) => a + f.total, 0) };
+      },
+    );
+  }
+
+  /** La tabla mensual en Excel. */
+  async descargarTablaMensual(buzonId: string, mes: string, nombre: string): Promise<void> {
+    const token = await this.auth.getAccessToken();
+    const headers: Record<string, string> = {};
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const base = environment.apiUrl.replace(/\/+$/, '');
+    const qs = new URLSearchParams({ buzon_id: buzonId, mes });
+    const resp = await fetch(`${base}${BASE}/metricas/tabla.xlsx?${qs}`, { headers });
+    if (!resp.ok) {
+      let detalle = `HTTP ${resp.status} al descargar la tabla`;
+      try {
+        detalle = ((await resp.json()) as { detail?: string }).detail ?? detalle;
+      } catch {
+        /* cuerpo no JSON */
+      }
+      throw new Error(detalle);
+    }
+    const url = URL.createObjectURL(await resp.blob());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   metricas(buzonId?: string, dias = 30): Promise<Metricas> {
     const qs = new URLSearchParams({ dias: String(dias) });
     if (buzonId) qs.set('buzon_id', buzonId);
@@ -1338,6 +1597,14 @@ export class BuzonApi {
   /** La IA lee el prompt del área y PROPONE procesos (10–30 s). No guarda nada.
    *  Con `procesoId` (editar un proceso) la propuesta es ese proceso, con su clave y
    *  sus etiquetas: se actualiza, no se crea otro. */
+  /** Datos que salen del texto frente a los actuales del proceso. No guarda nada; sin demo. */
+  datosPropuestos(buzonId: string, prompt: string, procesoId?: string | null): Promise<DatosPropuestos> {
+    return this.api.fetch<DatosPropuestos>(`${BASE}/buzones/${buzonId}/procesos/datos-propuestos`, {
+      method: 'POST',
+      body: JSON.stringify(procesoId ? { prompt, proceso_id: procesoId } : { prompt }),
+    }, 240_000);
+  }
+
   analizarPrompt(buzonId: string, prompt: string, procesoId?: string | null): Promise<PropuestaProcesos> {
     return this.conDemo(
       () =>
@@ -1497,6 +1764,15 @@ export class BuzonApi {
     return this.conDemo(
       () => this.api.fetch<ResultadoCarga>(`${BASE}/bases/${id}/sincronizar`, { method: 'POST' }, ESPERA_LARGA_MS),
       () => this.demo.sincronizarBase(id),
+    );
+  }
+
+  /** «Probar con correos reales»: valores de `campos` en los últimos correos con esas etiquetas. */
+  datosRecientes(buzonId: string, etiquetas: string[], campos: string[], limit = 200): Promise<Record<string, unknown>[]> {
+    const q = new URLSearchParams({ etiquetas: etiquetas.join(','), campos: campos.join(','), limit: String(limit) });
+    return this.conDemo(
+      async () => (await this.api.fetch<{ items: Record<string, unknown>[] }>(`${BASE}/buzones/${buzonId}/datos-recientes?${q}`)).items,
+      () => [],
     );
   }
 
@@ -1728,6 +2004,22 @@ export class BuzonApi {
   }
 
   /** Publica el borrador como vN+1 (y activa el buzón si estaba en configuración). */
+  /** 095: correos del buzón cuyo asunto contiene el texto (≥3 letras; hasta 15). */
+  buscarCorreos(buzonId: string, asunto: string): Promise<CorreoEncontrado[]> {
+    return this.conDemo(
+      () => this.api.fetch<CorreoEncontrado[]>(`${BASE}/buzones/${buzonId}/buscar-correos?asunto=${encodeURIComponent(asunto)}`),
+      () => this.demo.buscarCorreos(buzonId, asunto),
+    );
+  }
+
+  /** 095: clasifica UN correo con el borrador y devuelve el paso a paso (10 a 60 s). */
+  probarCorreo(buzonId: string, messageId: string): Promise<PruebaCorreo> {
+    return this.conDemo(
+      () => this.api.fetch<PruebaCorreo>(`${BASE}/buzones/${buzonId}/probar-correo`, { method: 'POST', body: JSON.stringify({ message_id: messageId }) }),
+      () => this.demo.probarCorreo(buzonId, messageId),
+    );
+  }
+
   publicarReglas(buzonId: string): Promise<{ version: number; cambios: CambioRegla[]; grupos?: GrupoLimpiado[] }> {
     return this.conDemo(
       () => this.api.fetch<{ version: number; cambios: CambioRegla[]; grupos?: GrupoLimpiado[] }>(`${BASE}/buzones/${buzonId}/versiones`, { method: 'POST' }),
@@ -1740,6 +2032,14 @@ export class BuzonApi {
     return this.conDemo(
       () => this.api.fetch<{ version: number; restaurada: number; cambios: CambioRegla[] }>(`${BASE}/buzones/${buzonId}/versiones/${version}/restaurar`, { method: 'POST' }),
       () => this.demo.restaurarVersion(buzonId, version, this.auth.user().correo),
+    );
+  }
+
+  /** Deja el borrador igual a la versión vigente (no publica nada). */
+  descartarBorrador(buzonId: string): Promise<DescarteBorrador> {
+    return this.conDemo(
+      () => this.api.fetch<DescarteBorrador>(`${BASE}/buzones/${buzonId}/versiones/descartar-borrador`, { method: 'POST' }),
+      () => { throw new Error('En la demostración no se descarta el borrador.'); },
     );
   }
 
@@ -1772,6 +2072,14 @@ export class BuzonApi {
       () => this.api.fetch<Correo>(`${BASE}/correos/${correoId}/recalcular-asignacion`, { method: 'POST' }),
       () => this.demo.recalcularAsignacion(correoId),
     );
+  }
+
+  /** Copia exacta (.eml, en base64) de hasta 100 correos del buzón, para la batería de
+   *  pruebas del laboratorio. En JSON y no en .zip: Zscaler bloquea la descarga del .zip.
+   *  Sin demo: exige el backend y el buzón conectado. */
+  correosEml(buzonId: string, correos: { nombre: string; internet_message_id: string }[]): Promise<CorreosEml> {
+    return this.api.fetch<CorreosEml>(`${BASE}/buzones/${buzonId}/correos-eml?formato=json`,
+      { method: 'POST', body: JSON.stringify({ correos }) }, 240_000);
   }
 
   /** Descarga el archivo (binario) y lo entrega al navegador con su nombre. */

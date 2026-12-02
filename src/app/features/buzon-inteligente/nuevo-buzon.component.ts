@@ -1,5 +1,5 @@
 // Asistente «Nuevo buzón» — réplica de `mNuevoBuzon` del prototipo validado
-// (contexto-recaudos-pac/buzon-inteligente-v2.html), 6 pasos: Conectar buzón · Reglas ·
+// (contexto-recaudos-pac/buzon-inteligente-v2.html), 6 pasos: Conectar buzón · Procesos ·
 // Asignación · Formato específico · Exportación · Revisión. Activa solo lo que el área
 // necesita; lo omitido se activa después desde el buzón.
 //
@@ -19,9 +19,9 @@ import { AsignacionWizardComponent, EstadoPasoAsignacion } from './asignacion-wi
 import { AvisoCuentaBuzonComponent } from './aviso-cuenta-buzon.component';
 import { Buzon, BuzonApi, Categoria, DOMINIOS_CORREO, Grupo, NombreBuzon, Proceso, PruebaSeco, Salida, TipoCuenta } from './buzon.api';
 import { ExportacionWizardComponent, SubvistaExportacion } from './exportacion-wizard.component';
-import { ReglasTabComponent } from './reglas-tab.component';
+import { ProcesosSimplesTabComponent } from './procesos-simples-tab.component';
 
-const NOMBRES = ['Conectar buzón', 'Reglas', 'Asignación', 'Formato específico', 'Exportación', 'Revisión'];
+const NOMBRES = ['Conectar buzón', 'Procesos', 'Asignación', 'Formato específico', 'Exportación', 'Revisión'];
 const RE_CORREO = /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i;
 
 interface FilaResumen {
@@ -33,7 +33,7 @@ interface FilaResumen {
 
 @Component({
   selector: 'alma-nuevo-buzon',
-  imports: [FormsModule, LucideAngularModule, ReglasTabComponent, AsignacionWizardComponent, ExportacionWizardComponent, AvisoCuentaBuzonComponent],
+  imports: [FormsModule, LucideAngularModule, ProcesosSimplesTabComponent, AsignacionWizardComponent, ExportacionWizardComponent, AvisoCuentaBuzonComponent],
   styleUrls: ['./buzon-proto.css'],
   template: `
     <div class="scrim">
@@ -169,7 +169,8 @@ interface FilaResumen {
                 </div>
                 <p class="note b-amber"><lucide-icon name="plug" [size]="13" /> <span>Leer las instrucciones del agente desde Foundry requiere que TI habilite el acceso de Nova al proyecto. Mientras tanto, pega su prompt con «Pegar o subir prompt» y Nova lo convierte en reglas.</span></p>
               }
-              <alma-reglas-tab [buzon]="buzon()!" modo="wiz" (buzonActualizado)="buzon.set($event)" (listo)="reglasListas.set($event)" />
+              <!-- Procesos simples (un proceso = un prompt): ya no hay editor de reglas del modelo viejo. -->
+              <alma-procesos-simples-tab class="block stack" [buzon]="buzon()!" [enAsistente]="true" (buzonActualizado)="buzon.set($event)" (listo)="reglasListas.set($event)" />
             }
             @case (3) {
               <alma-asignacion-wizard #asig [buzon]="buzon()!" [categorias]="categorias()" [paso]="3" (estadoChange)="estadoAsig.set($event)" />
@@ -334,7 +335,7 @@ export class NuevoBuzonComponent implements OnInit {
     });
     return [
       { icono: 'plug-zap', titulo: 'Conexión', texto: `${b.nombre} · ${b.direccion} · carpeta «${this.nombreCarpeta(b.carpeta_vigilada)}»`, omitido: false },
-      { icono: 'scroll-text', titulo: 'Reglas', texto: `${b.modo_clasificacion === 'agente' ? 'Agente de Foundry' : 'Prompt de Nova'} · ${procesos.length} procesos · ${conDatos} con extracción`, omitido: false },
+      { icono: 'scroll-text', titulo: 'Procesos', texto: `${b.modo_clasificacion === 'agente' ? 'Agente de Foundry' : 'Prompt de Nova'} · ${procesos.length} procesos · ${conDatos} con extracción`, omitido: false },
       { icono: 'users', titulo: 'Asignación', texto: b.mod_asignacion ? [`${grupos.length} grupos · ${this.personas()} personas`, ...destinos].join(' · ') : 'Omitida: solo categorización', omitido: !b.mod_asignacion },
       { icono: 'database', titulo: 'Formato específico', texto: b.mod_bases ? `${reglasBases} búsqueda(s) en bases` : 'Omitido', omitido: !b.mod_bases },
       { icono: 'file-spreadsheet', titulo: 'Exportación', texto: b.mod_exportacion ? porProceso.join(' · ') : 'Omitida', omitido: !b.mod_exportacion },
