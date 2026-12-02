@@ -4,6 +4,8 @@
 // modelo viejo se quitó, y de allá se trajeron la etiqueta de respaldo y las versiones
 // publicadas («Volver a esta versión»). También va en el paso 2 de «Nuevo buzón»
 // (enAsistente): ahí no se publica, se publica al final del asistente.
+// «Ver prompt completo» (2026-12-02): el texto que recibe la IA (publicado o borrador),
+// solo lectura, para entender cómo clasifica; se cambia editando cada proceso.
 
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
@@ -48,6 +50,10 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
             <p class="xs muted" style="margin-top:4px">Cada caso es un proceso con su propio texto. Nova lo reconoce, saca sus datos y lo deja salir solo o lo manda a Validar si algo de lo que pide el texto no se cumple.</p>
           </div>
           <div class="row">
+            @if (!enAsistente() && (buzon().version_reglas || simples().length)) {
+              <button type="button" class="btn outline sm" (click)="abrirPrompt()" title="El texto completo que recibe la IA, solo lectura">
+                <lucide-icon name="scroll-text" [size]="13" /> Ver prompt completo</button>
+            }
             @if (est()?.borrador && !enAsistente()) {
               <button type="button" class="btn outline sm" [disabled]="publicando()" (click)="publicar()" [title]="(est()?.cambios?.length ?? 0) + ' cambio(s) sin publicar'">
                 <lucide-icon [name]="publicando() ? 'loader-2' : 'upload-cloud'" [size]="13" [class.animate-spin]="publicando()" /> {{ publicando() ? 'Publicando…' : 'Publicar v' + siguiente() }}</button>
@@ -158,6 +164,37 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
       }
     }
 
+    @if (promptAbierto()) {
+      <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : promptAbierto.set(false)">
+        <div class="modal solid" role="dialog" aria-modal="true" aria-label="Prompt completo"
+          style="width:min(980px,96vw);max-height:90vh;display:flex;flex-direction:column;gap:10px">
+          <div class="row between">
+            <h2 class="sm b"><lucide-icon name="scroll-text" [size]="15" /> Prompt completo que recibe la IA</h2>
+            <button type="button" class="btn ghost" (click)="promptAbierto.set(false)" aria-label="Cerrar"><lucide-icon name="x" [size]="16" /></button>
+          </div>
+          <p class="xs muted">Solo lectura. Nova lo arma con el texto de cada proceso, las reglas generales del buzón y el formato en que debe responder la IA. Para cambiar algo, edita el proceso que corresponda.</p>
+          <div class="row" style="gap:6px;flex-wrap:wrap">
+            @if (buzon().version_reglas) {
+              <button type="button" class="btn sm" [class.primary]="promptCual() === 'vigente'" [class.outline]="promptCual() !== 'vigente'"
+                [attr.aria-pressed]="promptCual() === 'vigente'" (click)="cargarPrompt('vigente')">Publicado v{{ buzon().version_reglas }}</button>
+            }
+            <button type="button" class="btn sm" [class.primary]="promptCual() === 'borrador'" [class.outline]="promptCual() !== 'borrador'"
+              [attr.aria-pressed]="promptCual() === 'borrador'" (click)="cargarPrompt('borrador')">
+              Borrador@if (est()?.borrador) { · con cambios sin publicar }</button>
+            <span class="xs muted" style="flex:1">@if (promptTexto(); as t) { {{ caracteres() }} caracteres }</span>
+            <button type="button" class="btn outline sm" [disabled]="!promptTexto()" (click)="copiarPrompt()"><lucide-icon name="copy" [size]="13" /> Copiar</button>
+            <button type="button" class="btn outline sm" [disabled]="!promptTexto()" (click)="descargarPrompt()"><lucide-icon name="download" [size]="13" /> Descargar .txt</button>
+          </div>
+          @if (cargandoPrompt()) {
+            <p class="xs muted" style="padding:24px;text-align:center">Armando el prompt…</p>
+          } @else if (promptTexto(); as t) {
+            <pre class="mono" tabindex="0" aria-label="Texto del prompt"
+              style="flex:1;min-height:0;overflow:auto;margin:0;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--sunken);white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.5">{{ t }}</pre>
+          }
+        </div>
+      </div>
+    }
+
     @if (eliminarDe(); as p) {
       <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !eliminando() && eliminarDe.set(null)">
         <div class="modal solid sm" role="dialog" aria-modal="true" aria-label="Eliminar proceso">
@@ -226,6 +263,12 @@ export class ProcesosSimplesTabComponent implements OnInit {
   protected readonly restaurando = signal<number | null>(null);
   /** Proceso a confirmar para eliminar, y el que se está eliminando. */
   protected readonly eliminarDe = signal<Proceso | null>(null);
+  /** «Ver prompt completo»: cuál se muestra y su texto (prompt + formato de respuesta). */
+  protected readonly promptAbierto = signal(false);
+  protected readonly promptCual = signal<'vigente' | 'borrador'>('vigente');
+  protected readonly promptTexto = signal<string | null>(null);
+  protected readonly cargandoPrompt = signal(false);
+  protected readonly caracteres = computed(() => (this.promptTexto()?.length ?? 0).toLocaleString('es-CO'));
   protected readonly eliminando = signal<string | null>(null);
   protected readonly abierto = signal<{ proceso: Proceso | null; paso: number; familia: string } | null>(null);
   /** Familias plegadas en la lista. */
@@ -399,6 +442,49 @@ export class ProcesosSimplesTabComponent implements OnInit {
   protected vuelveA(v: VersionReglas): string {
     const primero = v.cambios?.[0]?.[0] ?? '';
     return primero.startsWith('Vuelve a v') ? primero : '';
+  }
+
+  protected abrirPrompt(): void {
+    this.promptAbierto.set(true);
+    void this.cargarPrompt(this.buzon().version_reglas ? 'vigente' : 'borrador');
+  }
+
+  protected async cargarPrompt(cual: 'vigente' | 'borrador'): Promise<void> {
+    this.promptCual.set(cual);
+    this.promptTexto.set(null);
+    this.cargandoPrompt.set(true);
+    try {
+      const r = await this.api.verPrompt(this.buzon().id, cual);
+      if (this.promptCual() !== cual) return; // cambió de pestaña mientras cargaba
+      this.promptTexto.set(`${r.prompt}\n\n===== FORMATO DE RESPUESTA QUE PIDE NOVA =====\n${JSON.stringify(r.esquema, null, 2)}`);
+    } catch (e) {
+      this.toast.error('No se pudo armar el prompt', e instanceof Error ? e.message : String(e));
+    } finally {
+      if (this.promptCual() === cual) this.cargandoPrompt.set(false);
+    }
+  }
+
+  protected async copiarPrompt(): Promise<void> {
+    const t = this.promptTexto();
+    if (!t) return;
+    try {
+      await navigator.clipboard.writeText(t);
+      this.toast.show('Prompt copiado');
+    } catch {
+      this.toast.error('No se pudo copiar', 'Usa «Descargar .txt».');
+    }
+  }
+
+  protected descargarPrompt(): void {
+    const t = this.promptTexto();
+    if (!t) return;
+    const cual = this.promptCual() === 'vigente' ? `v${this.buzon().version_reglas}` : 'borrador';
+    const url = URL.createObjectURL(new Blob([t], { type: 'text/plain;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Prompt_${this.buzon().nombre}_${cual}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   protected async volverAVersion(version: number): Promise<void> {
