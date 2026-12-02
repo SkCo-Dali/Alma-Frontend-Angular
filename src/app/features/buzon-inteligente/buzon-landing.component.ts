@@ -185,30 +185,28 @@ const REFRESCO_MS = 60_000;
             <span class="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_60%_at_50%_-10%,rgba(255,255,255,.28),transparent_60%)]"></span>
             <span class="relative flex items-center justify-between gap-2">
               <span class="flex h-[34px] w-[34px] items-center justify-center rounded-[11px] bg-white/25"><lucide-icon name="bar-chart-3" [size]="18" /></span>
-              @if (variacion(); as v) {
-                <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/25 px-2 py-0.5 text-[11px] font-bold">
-                  <lucide-icon [name]="v >= 0 ? 'trending-up' : 'trending-down'" [size]="12" /> {{ v > 0 ? '+' : '' }}{{ v }}% vs ayer
-                </span>
-              }
+              <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-white/25 px-2 py-0.5 text-[11px] font-bold">
+                <lucide-icon name="file-spreadsheet" [size]="12" /> Excel
+              </span>
             </span>
             <span class="relative">
               <span class="block text-[17px] font-bold leading-snug">Métricas y auditoría</span>
-              <span class="mt-0.5 block text-[13px] text-white/90">Volumen por tipo de correo, precisión de la IA y la traza de cada acción ejecutada.</span>
+              <span class="mt-0.5 block text-[13px] text-white/90">Correos por analista, carpeta o estado cada día del mes, descargables en Excel.</span>
             </span>
             <span class="relative flex flex-wrap gap-[18px]">
-              <span class="grid"><b class="text-lg tabular-nums">{{ precision() !== null ? (precision()! | number: '1.0-0') + '%' : '—' }}</b><span class="text-[11px] text-white/85">precisión IA</span></span>
-              <span class="grid"><b class="text-lg tabular-nums">{{ flujo()?.ejecutados ?? 0 }}</b><span class="text-[11px] text-white/85">ejecutados hoy</span></span>
+              <span class="grid"><b class="text-lg tabular-nums">{{ flujo()?.llegaron ?? 0 }}</b><span class="text-[11px] text-white/85">llegaron hoy</span></span>
               <span class="grid"><b class="text-lg tabular-nums">{{ flujo()?.asignados ?? 0 }}</b><span class="text-[11px] text-white/85">asignados hoy</span></span>
+              <span class="grid"><b class="text-lg tabular-nums">{{ flujo()?.mes ?? 0 }}</b><span class="text-[11px] text-white/85">en {{ mesActual }}</span></span>
             </span>
             <span class="relative block">
               <svg class="block h-9 w-full" viewBox="0 0 200 44" preserveAspectRatio="none" aria-hidden="true">
                 <path [attr.d]="spark().area" fill="#fff" fill-opacity=".18" />
                 <path [attr.d]="spark().linea" fill="none" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" />
               </svg>
-              <span class="text-[11px] text-white/85">Ejecutados por día · última semana</span>
+              <span class="text-[11px] text-white/85">Correos que llegaron por día · última semana</span>
             </span>
             <span class="bz-cta relative mt-auto inline-flex items-center gap-1.5 self-start rounded-full bg-white/95 px-3 py-1 text-[13px] font-bold text-[#1c1c1e]">
-              Ver métricas <lucide-icon name="arrow-right" [size]="14" />
+              Ver tabla del mes <lucide-icon name="arrow-right" [size]="14" />
             </span>
           </button>
         </div>
@@ -228,7 +226,6 @@ export class BuzonLandingComponent {
   protected readonly resumen = signal<ResumenInicio | null>(null);
   protected readonly buzones = signal<Buzon[]>([]);
   protected readonly pendientes = signal<Correo[]>([]);
-  protected readonly precision = signal<number | null>(null);
   protected readonly actualizadoEn = signal<number | null>(null);
   protected readonly error = signal<string | null>(null);
   private readonly ahora = signal(Date.now());
@@ -247,20 +244,19 @@ export class BuzonLandingComponent {
     return (this.resumen()?.buzones ?? []).filter((b) => editables.has(b.id)).slice(0, 4);
   });
 
-  /** Serie de 7 días (hoy al final), con ceros en los días sin ejecutados. */
+  /** Mes en curso para la ficha «en diciembre». */
+  protected readonly mesActual = new Date().toLocaleDateString('es-CO', { month: 'long' });
+
+  /** Correos que llegaron cada día de los últimos 7 (hoy al final, ceros en los días
+   *  sin correos). Fechas locales: el backend agrupa por día de Bogotá. */
   private readonly semana = computed(() => {
-    const porFecha = new Map((this.flujo()?.semana ?? []).map((d) => [d.fecha.slice(0, 10), d.ejecutados]));
+    const porFecha = new Map((this.flujo()?.semana ?? []).map((d) => [d.fecha.slice(0, 10), d.llegaron ?? d.ejecutados]));
     return Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(Date.now() - (6 - i) * 86_400_000).toISOString().slice(0, 10);
+      const f = new Date();
+      f.setDate(f.getDate() - (6 - i));
+      const d = `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
       return porFecha.get(d) ?? 0;
     });
-  });
-
-  protected readonly variacion = computed<number | null>(() => {
-    const s = this.semana();
-    const [ayer, hoy] = [s[5], s[6]];
-    if (!ayer) return null;
-    return Math.round(((hoy - ayer) / ayer) * 100);
   });
 
   protected readonly spark = computed(() => {
@@ -296,11 +292,10 @@ export class BuzonLandingComponent {
   }
 
   private async cargar(): Promise<void> {
-    const [resumen, buzones, pendientes, metricas] = await Promise.allSettled([
+    const [resumen, buzones, pendientes] = await Promise.allSettled([
       this.api.resumen(),
       this.api.listarBuzones(),
       this.api.listarCorreos({ estado: 'revision', limit: 3 }),
-      this.api.metricas(undefined, 30),
     ]);
     if (resumen.status === 'fulfilled') {
       this.resumen.set(resumen.value);
@@ -310,7 +305,6 @@ export class BuzonLandingComponent {
     }
     if (buzones.status === 'fulfilled') this.buzones.set(buzones.value);
     if (pendientes.status === 'fulfilled') this.pendientes.set(pendientes.value.data.slice(0, 3));
-    if (metricas.status === 'fulfilled') this.precision.set(metricas.value.precision.porcentaje);
     this.actualizadoEn.set(Date.now());
   }
 
