@@ -288,7 +288,7 @@ const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
                         @if (ef.criticos.length) {
                           <div class="effect">
                             <lucide-icon name="route" [size]="15" />
-                            <span style="flex:1">Cambió <b class="mono">{{ ef.criticos.join(', ') }}</b>. ¿Recalcular la asignación?</span>
+                            <span style="flex:1">Cambió <b class="mono">{{ ef.criticos.join(', ') }}</b>, que usan las bases para asignar. ¿Recalcular la asignación?</span>
                             <button type="button" class="btn outline sm" (click)="recalcular()">Recalcular</button>
                             <button type="button" class="btn sm" (click)="efecto.set(null)">Mantener</button>
                           </div>
@@ -332,7 +332,7 @@ const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
                             @if (simples(c).length) {
                               <dl class="kv">
                                 @for (kv of simples(c); track kv.clave) {
-                                  <dt>{{ kv.clave }} @if (kv.critico) { <span title="Campo crítico" style="color:var(--amber)">*</span> }</dt>
+                                  <dt>{{ kv.clave }}</dt>
                                   <dd>
                                     @if (kv.vacio) { <span class="badge b-amber">vacío</span> }
                                     @else if (kv.lista) { @for (x of kv.lista; track $index) { <span class="chipo" style="margin-right:4px">{{ x }}</span> } }
@@ -357,7 +357,6 @@ const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
                                 </table>
                               </div>
                             }
-                            @if (hayCriticos(c)) { <p class="xxs muted"><span style="color:var(--amber)">*</span> campo crítico según el prompt</p> }
                             <div class="row between">
                               <span class="stamp"><lucide-icon name="history" [size]="13" /> Versión {{ versionDatos() }} · {{ ultimaCorreccion() }}</span>
                               <div class="row">
@@ -384,7 +383,7 @@ const LETRAS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
                             <div class="g2">
                               @for (f of campos(); track f.clave) {
                                 <div class="fld">
-                                  <label class="label mono" [for]="'tf-' + f.clave">{{ f.clave }}@if (f.critico) { * } @if (f.tipo === 'lista') { <span class="xxs">(separados por coma)</span> }</label>
+                                  <label class="label mono" [for]="'tf-' + f.clave">{{ f.clave }} @if (f.tipo === 'lista') { <span class="xxs">(separados por coma)</span> }</label>
                                   @if (f.tipo === 'booleano') {
                                     <select class="input sm" [id]="'tf-' + f.clave" [(ngModel)]="f.valor"><option value="true">true</option><option value="false">false</option></select>
                                   } @else {
@@ -1142,9 +1141,6 @@ export class BandejaBuzonComponent {
       if (t === 'fecha' && typeof v === 'string' && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) errs.push(`«${k}» debe ser AAAA-MM-DD.`);
       if (t === 'numero' && v !== '' && v !== null && !Number.isFinite(Number(v))) errs.push(`«${k}» debe ser un número.`);
     }
-    for (const [k, f] of Object.entries(tipos)) {
-      if (f.critico && ((obj as Record<string, unknown>)[k] === undefined || (obj as Record<string, unknown>)[k] === '')) errs.push(`Falta «${k}»: es un campo crítico del proceso.`);
-    }
     return errs;
   }
 
@@ -1336,9 +1332,6 @@ export class BandejaBuzonComponent {
     return Object.fromEntries([...(cat?.campos_extraer ?? []).map((f) => ({ ...f, critico: false })), ...(proc?.campos_extraer ?? [])].map((f) => [f.clave, f as CampoProceso]));
   }
 
-  protected hayCriticos(c: Correo): boolean {
-    return Object.values(this.tiposCampos(c)).some((f) => f.critico);
-  }
 
   /** Un elemento de lista como fila: objeto, o texto «clave=valor, clave=valor» (así llega a veces de Nova). */
   private filaDe(x: unknown): Record<string, unknown> | null {
@@ -1406,7 +1399,7 @@ export class BandejaBuzonComponent {
         .filter((e) => !['decision', 'datos', 'duplicado'].includes(e.tipo))
         .map((e) => ({ icon: this.iconoEjecucion(e.tipo), texto: e.detalle || this.nombreEjecucion(e.tipo), estado: e.resultado }));
     }
-    const previstas = c.acciones_previstas.map((a) => ({ icon: this.iconoEjecucion(a.tipo), texto: resumenAccion(a), estado: null as string | null }));
+    const previstas = c.acciones_previstas.map((a) => ({ icon: this.iconoEjecucion(a.tipo), texto: resumenAccion(a, c.categoria_clave), estado: null as string | null }));
     const asig = this.asignadoTexto(c);
     if (asig && asig.quien) previstas.push({ icon: 'folder-input', texto: `Asignado a ${asig.quien}`, estado: null });
     if (c.estado === 'revision') previstas.push({ icon: 'clock', texto: 'Al aprobar: acciones de la etiqueta elegida', estado: null });
@@ -1474,12 +1467,8 @@ export class BandejaBuzonComponent {
     return `Confianza ${this.pct(c.confianza)}: alcanza el umbral; Nova lo ejecuta en el próximo ciclo.`;
   }
 
-  /** Umbral que aplica (etiqueta → proceso → buzón), como en el worker. */
+  /** Umbral que aplica: el del buzón, como en el worker (desde 2026-11-30 no hay umbral por etiqueta ni proceso). */
   private umbralDe(c: Correo): number | null {
-    const cat = this.categorias().find((x) => x.id === c.categoria_id);
-    if (cat?.umbral_confianza != null) return cat.umbral_confianza;
-    const proc = (this.procesos()[c.buzon_id] ?? []).find((p) => p.id === cat?.proceso_id);
-    if (proc?.umbral != null) return proc.umbral;
     return this.buzones().find((x) => x.id === c.buzon_id)?.umbral_confianza ?? null;
   }
 

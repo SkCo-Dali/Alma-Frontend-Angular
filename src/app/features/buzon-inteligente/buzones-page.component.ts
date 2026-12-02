@@ -16,8 +16,9 @@ import { LucideAngularModule } from 'lucide-angular';
 import { AuthService } from '../../core/auth/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AccessDeniedComponent } from '../../shared/components/access-denied.component';
+import { AlmaCheckboxComponent } from '../../shared/components/alma-checkbox.component';
 import { AlmaLoaderComponent } from '../../shared/components/alma-loader.component';
-import { Buzon, BuzonApi, PERM_ADMIN_BUZON, PERM_PROPIO_BUZON, PERM_VER_BUZON, RolMiembro } from './buzon.api';
+import { Buzon, BuzonApi, PERM_ADMIN_BUZON, PERM_PROPIO_BUZON, PERM_VER_BUZON, RecuperarVista, RolMiembro } from './buzon.api';
 import { gradienteBuzon } from './buzon-config.component';
 import { DemoBadgeComponent } from './demo-badge.component';
 import { NuevoBuzonComponent } from './nuevo-buzon.component';
@@ -37,7 +38,7 @@ interface MiembroForm {
 
 @Component({
   selector: 'alma-buzones-page',
-  imports: [VolverInicioComponent, FormsModule, RouterLink, LucideAngularModule, AccessDeniedComponent, AlmaLoaderComponent, DemoBadgeComponent, NuevoBuzonComponent],
+  imports: [VolverInicioComponent, FormsModule, RouterLink, LucideAngularModule, AccessDeniedComponent, AlmaCheckboxComponent, AlmaLoaderComponent, DemoBadgeComponent, NuevoBuzonComponent],
   styleUrls: ['./buzon-proto.css'],
   template: `
     @if (!puedeVer()) {
@@ -123,7 +124,7 @@ interface MiembroForm {
                       @if (b.estado_conexion !== 'conectada' && b.puede_reconectar) {
                         <button type="button" class="btn outline sm" [disabled]="trabajando() === b.id" (click)="conectar(b)"><lucide-icon name="log-in" [size]="13" /> {{ b.estado_conexion === 'requiere_reconexion' ? 'Reconectar' : 'Conectar' }}</button>
                       } @else if (b.estado_conexion === 'conectada' && !b.activo && b.puede_reconectar) {
-                        <button type="button" class="btn outline sm" [disabled]="trabajando() === b.id" (click)="reanudar(b)"><lucide-icon name="play" [size]="13" /> Reanudar</button>
+                        <button type="button" class="btn outline sm" [disabled]="trabajando() === b.id" (click)="reanudarDe.set(b)"><lucide-icon name="play" [size]="13" /> Reanudar</button>
                       }
                     }
                     @if (b.puede_administrar && b.activo && b.estado_conexion === 'conectada' && !b.en_configuracion) {
@@ -131,7 +132,16 @@ interface MiembroForm {
                         <lucide-icon name="refresh-cw" [size]="16" />
                       </button>
                     }
-                    @if (b.puede_reconectar && b.activo && b.estado_conexion === 'conectada') {
+                    @if (b.puede_reconectar && b.activo && b.estado_conexion === 'conectada' && !b.en_configuracion) {
+                      <!-- Pausar no borra la conexión: al reanudar se elige si se procesa lo que llegó. -->
+                      <button type="button" class="btn ghost" [disabled]="trabajando() === b.id" (click)="pausar(b)" [attr.aria-label]="'Pausar ' + b.nombre" title="Pausar"><lucide-icon name="pause" [size]="16" /></button>
+                    }
+                    @if (b.puede_administrar && b.activo && b.estado_conexion === 'conectada' && !b.en_configuracion) {
+                      <!-- Lo que no se procesó con el buzón pausado o desconectado y sigue en la carpeta. -->
+                      <button type="button" class="btn ghost" (click)="abrirRecuperar(b)" [attr.aria-label]="'Recuperar correos de ' + b.nombre" title="Recuperar correos de la carpeta"><lucide-icon name="history" [size]="16" /></button>
+                    }
+                    <!-- También pausado: pausar conserva la conexión y desde ahí se puede cortar. -->
+                    @if (b.puede_reconectar && b.estado_conexion === 'conectada') {
                       <button type="button" class="btn ghost" (click)="confirmacion.set({ accion: 'desconectar', buzon: b })" [attr.aria-label]="'Desconectar ' + b.nombre" title="Desconectar"><lucide-icon name="unplug" [size]="16" /></button>
                     }
                     @if (b.puede_eliminar) {
@@ -170,7 +180,7 @@ interface MiembroForm {
       }
 
       @if (confirmacion(); as c) {
-        <div class="scrim" (click)="$event.target === $event.currentTarget && !trabajando() && confirmacion.set(null)">
+        <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !trabajando() && confirmacion.set(null)">
           <div class="modal solid sm" role="dialog" aria-modal="true" [attr.aria-label]="c.accion === 'desconectar' ? 'Desconectar buzón' : 'Eliminar buzón'">
             <div class="row between">
               <h2 class="sm b">{{ c.accion === 'desconectar' ? '¿Desconectar ' + c.buzon.nombre + '?' : '¿Quitar ' + c.buzon.nombre + ' de la App?' }}</h2>
@@ -178,7 +188,12 @@ interface MiembroForm {
             </div>
             <p class="xs muted">
               @if (c.accion === 'desconectar') {
-                Nova deja de leer {{ c.buzon.direccion }}. Antes de cortar procesa en paralelo los correos que tiene en cola y luego borra la conexión. Lo que llegue mientras esté desconectado no se procesa al reconectarlo (queda en Ignorados como omitido por desconexión). Reglas, equipo e historial se conservan.
+                @if (c.buzon.activo) {
+                  Nova deja de leer {{ c.buzon.direccion }}. Antes de cortar procesa en paralelo los correos que tiene en cola y luego borra la conexión.
+                } @else {
+                  Nova borra la conexión con {{ c.buzon.direccion }}. Como está pausado, no procesa nada antes de cortar.
+                }
+                Lo que llegue mientras esté desconectado no se procesa solo al reconectarlo: queda en Ignorados y lo puedes procesar después con «Recuperar correos». Reglas, equipo e historial se conservan.
               } @else {
                 Deja de verse y de leerse. Reglas, miembros e historial se conservan como auditoría: registrar de nuevo la misma dirección lo restaura.
               }
@@ -193,8 +208,123 @@ interface MiembroForm {
         </div>
       }
 
+      @if (reanudarDe(); as b) {
+        <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !trabajando() && reanudarDe.set(null)">
+          <div class="modal solid sm" role="dialog" aria-modal="true" aria-label="Reanudar buzón">
+            <div class="row between">
+              <h2 class="sm b">¿Reanudar {{ b.nombre }}?</h2>
+              <button type="button" class="btn ghost" (click)="reanudarDe.set(null)" aria-label="Cerrar"><lucide-icon name="x" [size]="16" /></button>
+            </div>
+            <p class="xs muted">¿Qué hago con los correos que llegaron mientras estuvo pausado?</p>
+            <ul class="xs muted" style="margin:0;padding-left:18px">
+              <li><b>Procesarlos:</b> los clasifico, etiqueto y muevo como a cualquier correo nuevo, a mi ritmo normal.</li>
+              <li><b>Solo los nuevos:</b> los dejo sin tocar en Outlook (en Nova quedan en Ignorados) y sigo con lo que llegue desde ahora.</li>
+            </ul>
+            <div class="row" style="justify-content:flex-end">
+              <button type="button" class="btn outline" [disabled]="!!trabajando()" (click)="reanudar(b, false)">Solo los nuevos</button>
+              <button type="button" class="btn primary" [disabled]="!!trabajando()" (click)="reanudar(b, true)">
+                {{ trabajando() ? 'Reanudando…' : 'Procesarlos' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (recuperarDe(); as b) {
+        <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !buscando() && !trabajando() && recuperarDe.set(null)">
+          <div class="modal solid" role="dialog" aria-modal="true" aria-label="Recuperar correos de la carpeta">
+            <div class="row between" style="flex-wrap:nowrap;align-items:flex-start">
+              <div style="min-width:0">
+                <h2 class="sm b">Recuperar correos de {{ b.nombre }}</h2>
+                <p class="xs muted">Busca en «{{ b.carpeta_vigilada }}» los correos que Nova no procesó mientras estuvo pausado o desconectado. Solo aparecen los que siguen en la carpeta: lo que el equipo ya movió no se toca. Elige cuáles procesar.</p>
+              </div>
+              <button type="button" class="btn ghost" (click)="recuperarDe.set(null)" aria-label="Cerrar"><lucide-icon name="x" [size]="16" /></button>
+            </div>
+            <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+              <div class="stack xs" style="gap:4px">
+                <label for="rec-desde">Desde</label>
+                <input id="rec-desde" class="input" type="datetime-local" [value]="recDesde()"
+                  (input)="recDesde.set($any($event.target).value)" (change)="recDesde.set($any($event.target).value)"
+                  (click)="abrirCalendario($event)" />
+              </div>
+              <div class="stack xs" style="gap:4px">
+                <label for="rec-hasta">Hasta</label>
+                <input id="rec-hasta" class="input" type="datetime-local" [value]="recHasta()"
+                  (input)="recHasta.set($any($event.target).value)" (change)="recHasta.set($any($event.target).value)"
+                  (click)="abrirCalendario($event)" />
+              </div>
+              <button type="button" class="btn outline sm" [disabled]="buscando()" (click)="buscarRecuperables(b)">
+                <lucide-icon name="search" [size]="13" /> {{ buscando() ? 'Buscando…' : 'Buscar' }}
+              </button>
+            </div>
+            <div class="row xs" style="gap:6px;flex-wrap:wrap">
+              <span class="muted">Rango rápido:</span>
+              @for (r of rangosRapidos; track r.horas) {
+                <button type="button" class="btn outline sm" [disabled]="buscando()" (click)="rangoRapido(b, r.horas)">{{ r.nombre }}</button>
+              }
+            </div>
+            @if (errorRecuperar()) { <p class="err">{{ errorRecuperar() }}</p> }
+            @if (vistaRecuperar(); as v) {
+              <p class="xs muted">
+                {{ v.correos.length }} {{ v.correos.length === 1 ? 'correo sigue' : 'correos siguen' }} en la carpeta sin procesar.
+                @if (v.ya_en_nova) { {{ v.ya_en_nova }} del rango ya estaban en Nova y no se muestran. }
+                Marca los que quieres que Nova procese.
+              </p>
+              @if (v.correos.length) {
+                <div class="row between sunk r-xl" style="padding:8px 12px;flex-wrap:wrap;gap:8px">
+                  <span class="row xs b" style="gap:8px">
+                    <alma-checkbox ariaLabel="Seleccionar todos"
+                      [checked]="elegidos().size === v.correos.length"
+                      [indeterminate]="elegidos().size > 0 && elegidos().size < v.correos.length"
+                      (checkedChange)="elegirTodos($event)" />
+                    <span style="cursor:pointer" (click)="elegirTodos(elegidos().size !== v.correos.length)">Seleccionar todos</span>
+                  </span>
+                  <span class="xs muted">{{ elegidos().size }} de {{ v.correos.length }} seleccionados</span>
+                  @if (noEtiquetados() && noEtiquetados() < v.correos.length) {
+                    <button type="button" class="btn outline sm" (click)="elegirNoEtiquetados()" title="Los que nadie etiquetó en Outlook">
+                      Marcar solo los no etiquetados ({{ noEtiquetados() }})
+                    </button>
+                  }
+                </div>
+              }
+              @if (v.tope) { <p class="xs muted">Se muestran los 500 más recientes: acorta el rango para ver el resto.</p> }
+              <div class="stack" style="gap:6px;max-height:50vh;overflow:auto">
+                @for (c of v.correos; track c.graph_message_id) {
+                  <!-- Toda la fila marca o desmarca el correo. -->
+                  <div class="row sunk r-xl" role="button" tabindex="0" [attr.aria-pressed]="elegidos().has(c.graph_message_id)"
+                    style="padding:8px 12px;flex-wrap:nowrap;align-items:flex-start;cursor:pointer"
+                    [style.outline]="elegidos().has(c.graph_message_id) ? '1px solid var(--primary)' : null"
+                    (click)="alternarElegido(c.graph_message_id)"
+                    (keydown.enter)="alternarElegido(c.graph_message_id)" (keydown.space)="$event.preventDefault(); alternarElegido(c.graph_message_id)">
+                    <alma-checkbox style="margin-top:2px" [ariaLabel]="'Procesar ' + c.asunto"
+                      [checked]="elegidos().has(c.graph_message_id)" (checkedChange)="alternarElegido(c.graph_message_id)" />
+                    <div style="min-width:0;flex:1">
+                      <p class="sm b trunc">{{ c.asunto || '(sin asunto)' }}</p>
+                      <p class="xxs muted trunc">{{ c.remitente_nombre || c.remitente }} · {{ fechaCorta(c.recibido_en) }}@if (c.tiene_adjuntos) { · con adjuntos }</p>
+                      <div class="row" style="gap:4px;margin-top:4px;flex-wrap:wrap">
+                        <span class="chipo">{{ c.situacion === 'nuevo' ? 'No entró a Nova' : 'Omitido por la pausa' }}</span>
+                        @if (c.categorias.length) { <span class="chipo" title="Alguien ya lo etiquetó en Outlook">Etiquetado: {{ c.categorias.join(', ') }}</span> }
+                      </div>
+                    </div>
+                  </div>
+                } @empty {
+                  <p class="xs muted">No hay correos sin procesar en ese rango.</p>
+                }
+              </div>
+              <p class="xxs muted">Cada correo se clasifica como uno nuevo, a mi ritmo normal: puede tardar unos minutos en verse en la bandeja.</p>
+            }
+            <div class="row" style="justify-content:flex-end">
+              <button type="button" class="btn outline" [disabled]="!!trabajando()" (click)="recuperarDe.set(null)">Cancelar</button>
+              <button type="button" class="btn primary" [disabled]="!!trabajando() || !elegidos().size" (click)="recuperar(b)">
+                {{ trabajando() ? 'Enviando…' : !elegidos().size ? 'Marca al menos un correo' : 'Procesar ' + elegidos().size + (elegidos().size === 1 ? ' correo' : ' correos') }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
       @if (miembrosDe(); as b) {
-        <div class="scrim" (click)="$event.target === $event.currentTarget && cerrarMiembros()">
+        <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : cerrarMiembros()">
           <div class="modal solid" role="dialog" aria-modal="true" aria-label="Miembros del buzón">
             <div class="row between">
               <div><h2 class="sm b">Quién trabaja en {{ b.nombre }}</h2><p class="xs muted">El dueño y el editor configuran el buzón, lo conectan o desconectan y trabajan la bandeja; el revisor solo trabaja la bandeja. Solo el dueño y el administrador deciden quién entra.</p></div>
@@ -271,7 +401,23 @@ export class BuzonesPageComponent {
   /** Asistente «Nuevo buzón» abierto: id = buzón que se retoma (al volver de Microsoft). */
   protected readonly asistente = signal<{ id: string | null } | null>(null);
   protected readonly trabajando = signal<string | null>(null);
+  /** Buzón a reanudar: se pregunta qué hacer con lo que llegó durante la pausa. */
+  protected readonly reanudarDe = signal<Buzon | null>(null);
   protected readonly confirmacion = signal<{ accion: 'desconectar' | 'eliminar'; buzon: Buzon } | null>(null);
+
+  // Recuperar correos de la carpeta (lo que no se procesó con el buzón pausado o desconectado)
+  protected readonly recuperarDe = signal<Buzon | null>(null);
+  protected readonly vistaRecuperar = signal<RecuperarVista | null>(null);
+  protected readonly elegidos = signal<Set<string>>(new Set());
+  protected readonly buscando = signal(false);
+  protected readonly errorRecuperar = signal<string | null>(null);
+  protected readonly recDesde = signal('');
+  protected readonly recHasta = signal('');
+  protected readonly rangosRapidos = [
+    { nombre: 'Últimas 24 horas', horas: 24 },
+    { nombre: 'Últimos 3 días', horas: 72 },
+    { nombre: 'Últimos 7 días', horas: 168 },
+  ];
 
   // Miembros
   protected readonly miembrosDe = signal<Buzon | null>(null);
@@ -396,11 +542,136 @@ export class BuzonesPageComponent {
     }
   }
 
-  protected async reanudar(b: Buzon): Promise<void> {
+  /** Pausa sin desconectar: la conexión con Microsoft se conserva para reanudar con un clic. */
+  protected async pausar(b: Buzon): Promise<void> {
     this.trabajando.set(b.id);
     try {
-      await this.api.actualizarBuzon(b.id, { activo: true });
-      this.toast.show('Buzón reanudado', `Nova vuelve a leer ${b.direccion}.`);
+      await this.api.actualizarBuzon(b.id, { activo: false });
+      this.toast.show('Buzón pausado', `Nova deja de etiquetar y mover correos de ${b.direccion} hasta que lo reanudes.`);
+      await this.cargar();
+    } catch (e) {
+      this.toast.error('No se pudo pausar', e instanceof Error ? e.message : String(e));
+    } finally {
+      this.trabajando.set(null);
+    }
+  }
+
+  /** Por defecto, los últimos 3 días hasta ahora (hora local en el campo). */
+  protected abrirRecuperar(b: Buzon): void {
+    const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const ahora = new Date();
+    this.recHasta.set(local(ahora));
+    this.recDesde.set(local(new Date(ahora.getTime() - 3 * 24 * 3600 * 1000)));
+    this.vistaRecuperar.set(null);
+    this.elegidos.set(new Set());
+    this.errorRecuperar.set(null);
+    this.recuperarDe.set(b);
+  }
+
+  /** El ícono del calendario de un campo de fecha no abría en algunos navegadores:
+   *  al hacer clic en el campo se abre explícitamente (showPicker). Si el navegador no
+   *  lo permite, el campo se sigue pudiendo escribir. */
+  protected abrirCalendario(ev: MouseEvent): void {
+    const campo = ev.target as HTMLInputElement & { showPicker?: () => void };
+    try {
+      campo.showPicker?.();
+    } catch {
+      /* sin soporte o sin gesto del usuario: queda la escritura */
+    }
+  }
+
+  /** Pone el rango «últimas N horas hasta ahora» y busca. */
+  protected rangoRapido(b: Buzon, horas: number): void {
+    const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    const ahora = new Date();
+    this.recHasta.set(local(ahora));
+    this.recDesde.set(local(new Date(ahora.getTime() - horas * 3600 * 1000)));
+    void this.buscarRecuperables(b);
+  }
+
+  private rangoRecuperar(): { desde: string; hasta: string } | null {
+    const desde = new Date(this.recDesde());
+    const hasta = new Date(this.recHasta());
+    if (isNaN(desde.getTime()) || isNaN(hasta.getTime())) {
+      this.errorRecuperar.set('Elige las dos fechas.');
+      return null;
+    }
+    if (hasta <= desde) {
+      this.errorRecuperar.set('«Hasta» debe ser posterior a «Desde».');
+      return null;
+    }
+    if (hasta.getTime() - desde.getTime() > 31 * 24 * 3600 * 1000) {
+      this.errorRecuperar.set('El rango no puede pasar de 31 días.');
+      return null;
+    }
+    return { desde: desde.toISOString(), hasta: hasta.toISOString() };
+  }
+
+  protected async buscarRecuperables(b: Buzon): Promise<void> {
+    this.errorRecuperar.set(null);
+    const rango = this.rangoRecuperar();
+    if (!rango) return;
+    this.buscando.set(true);
+    try {
+      const v = await this.api.recuperarVista(b.id, rango.desde, rango.hasta);
+      this.vistaRecuperar.set(v);
+      // Arranca sin nada marcado: el usuario elige (uno, varios o todos).
+      this.elegidos.set(new Set());
+    } catch (e) {
+      this.errorRecuperar.set(e instanceof Error ? e.message : String(e));
+    } finally {
+      this.buscando.set(false);
+    }
+  }
+
+  protected alternarElegido(id: string): void {
+    const s = new Set(this.elegidos());
+    if (s.has(id)) s.delete(id);
+    else s.add(id);
+    this.elegidos.set(s);
+  }
+
+  /** Correos sin etiqueta en Outlook (nadie los gestionó): atajo para marcarlos. */
+  protected readonly noEtiquetados = computed(() => (this.vistaRecuperar()?.correos ?? []).filter((c) => c.sugerido).length);
+
+  protected elegirNoEtiquetados(): void {
+    this.elegidos.set(new Set((this.vistaRecuperar()?.correos ?? []).filter((c) => c.sugerido).map((c) => c.graph_message_id)));
+  }
+
+  protected elegirTodos(todos: boolean): void {
+    this.elegidos.set(new Set(todos ? (this.vistaRecuperar()?.correos ?? []).map((c) => c.graph_message_id) : []));
+  }
+
+  protected async recuperar(b: Buzon): Promise<void> {
+    const rango = this.rangoRecuperar();
+    if (!rango || !this.elegidos().size) return;
+    this.trabajando.set(b.id);
+    try {
+      const r = await this.api.recuperarCorreos(b.id, rango.desde, rango.hasta, [...this.elegidos()]);
+      this.recuperarDe.set(null);
+      this.toast.show('Correos en cola', `${r.en_cola} ${r.en_cola === 1 ? 'correo vuelve' : 'correos vuelven'} a la cola de ${b.nombre}.`
+        + (r.no_disponibles ? ` ${r.no_disponibles} ya no estaban en la carpeta o ya se habían procesado.` : ''));
+      await this.cargar();
+    } catch (e) {
+      this.errorRecuperar.set(e instanceof Error ? e.message : String(e));
+    } finally {
+      this.trabajando.set(null);
+    }
+  }
+
+  protected fechaCorta(iso: string): string {
+    return new Date(iso).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+
+  /** `procesar`: true = también lo que llegó durante la pausa; false = se omite (como antes). */
+  protected async reanudar(b: Buzon, procesar: boolean): Promise<void> {
+    this.trabajando.set(b.id);
+    try {
+      await this.api.actualizarBuzon(b.id, { activo: true, procesar_pausa: procesar });
+      this.reanudarDe.set(null);
+      this.toast.show('Buzón reanudado', procesar
+        ? `Nova vuelve a leer ${b.direccion} y procesa también lo que llegó durante la pausa.`
+        : `Nova vuelve a leer ${b.direccion} desde ahora.`);
       await this.cargar();
     } catch (e) {
       this.toast.error('No se pudo reanudar', e instanceof Error ? e.message : String(e));

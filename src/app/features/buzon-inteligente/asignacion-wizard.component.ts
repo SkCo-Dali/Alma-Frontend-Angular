@@ -163,7 +163,7 @@ interface CfgEsp {
             </div>
           }
           <div class="sunk r-xl stack" style="padding:12px 14px;gap:10px">
-            <alma-regla-editor [w]="cfg.reglas[cfg.sel]" (wChange)="ponerW(g.id, $event)" [campos]="camposG()" [equipo]="equipo()" [bases]="bases()" [buzonId]="buzon().id" idp="nb-rb" (baseChange)="actualizarBase($event)" />
+            <alma-regla-editor [w]="cfg.reglas[cfg.sel]" (wChange)="ponerW(g.id, $event)" [campos]="camposG()" [equipo]="equipo()" [bases]="bases()" [buzonId]="buzon().id" [etiquetas]="g.etiquetas" idp="nb-rb" (baseChange)="actualizarBase($event)" />
           </div>
           <div class="row">
             <button type="button" class="btn outline sm" (click)="ponerCfg(g.id, { reglas: [...cfg.reglas, nueva()], sel: cfg.reglas.length })"><lucide-icon name="plus" [size]="13" /> Agregar otra base (si la primera no encuentra)</button>
