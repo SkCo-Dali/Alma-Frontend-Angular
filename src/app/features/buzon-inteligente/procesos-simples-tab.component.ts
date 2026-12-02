@@ -52,7 +52,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
             @if (!enAsistente() && tamanoTextos() >= avisoDesde) {
               <p class="xs" style="margin-top:6px;display:flex;gap:6px;align-items:flex-start" [style.color]="tamanoTextos() >= recomendado ? 'var(--amber)' : null" [class.muted]="tamanoTextos() < recomendado">
                 <lucide-icon name="info" [size]="13" style="flex:none;margin-top:1px" />
-                <span>Los textos de los procesos suman {{ tamanoTextos().toLocaleString('es-CO') }} caracteres{{ tamanoTextos() >= recomendado ? ', más de lo recomendado' : '' }}. Recomendamos menos de {{ recomendado.toLocaleString('es-CO') }}: un prompt más largo hace a Nova más lenta y costosa, y es más fácil que dos reglas se contradigan. Antes de agregar, revisa si hay reglas repetidas que se puedan unir o quitar.</span>
+                <span>Los textos de los procesos suman {{ tamanoTextos().toLocaleString('es-CO') }} caracteres{{ tamanoTextos() >= recomendado ? ', más de lo recomendado' : '' }}. Recomendamos menos de {{ recomendado.toLocaleString('es-CO') }} (con el correo y sus adjuntos, cada consulta a la IA queda cerca de 200.000): un prompt más largo hace a Nova más lenta y costosa, y es más fácil que dos reglas se contradigan. Antes de agregar, revisa si hay reglas repetidas que se puedan unir o quitar.</span>
               </p>
             }
           </div>
@@ -301,10 +301,11 @@ export class ProcesosSimplesTabComponent implements OnInit {
   /** Proceso a confirmar para eliminar, y el que se está eliminando. */
   protected readonly eliminarDe = signal<Proceso | null>(null);
   protected readonly confirmarDescarte = signal(false);
-  /** Tamaño recomendado del prompt (no es un límite: el modelo acepta mucho más) y desde
-   *  cuándo se avisa, sin alarma, para que el área recorte antes de seguir agregando. */
+  /** Tamaño recomendado de las instrucciones (no es un límite: el modelo acepta mucho más).
+   *  Con el formato de respuesta (~10.000) y el correo (hasta 60.000) cada consulta queda
+   *  en ~200.000 caracteres. Se avisa desde 110.000, sin alarma, para recortar a tiempo. */
   protected readonly recomendado = PROMPT_LARGO_CHARS;
-  protected readonly avisoDesde = Math.round(PROMPT_LARGO_CHARS * 0.8);
+  protected readonly avisoDesde = 110_000;
   /** Texto de los procesos activos + reglas generales del buzón: casi todo el prompt. */
   protected readonly tamanoTextos = computed(() =>
     this.simples().filter((p) => p.activo).reduce((t, p) => t + (p.reglas?.length ?? 0), 0)

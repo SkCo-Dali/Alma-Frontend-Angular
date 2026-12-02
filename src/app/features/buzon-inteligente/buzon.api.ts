@@ -995,9 +995,9 @@ export const PERM_VER_BUZON = 'app.buzon-inteligente.view';
 export const PERM_PROPIO_BUZON = 'app.buzon-inteligente.conectar';
 
 /** Prompt del área: máximo que acepta el backend por texto (BUZON_PROMPT_MAX_CHARS) y
- *  tamaño recomendado del prompt completo (Procesos avisa desde el 80 %). */
+ *  tamaño recomendado de las instrucciones (Procesos avisa desde 110.000). */
 export const PROMPT_MAX_CHARS = 250_000;
-export const PROMPT_LARGO_CHARS = 100_000;
+export const PROMPT_LARGO_CHARS = 130_000;
 
 // ── Exportación (059) ────────────────────────────────────────────────────────
 
