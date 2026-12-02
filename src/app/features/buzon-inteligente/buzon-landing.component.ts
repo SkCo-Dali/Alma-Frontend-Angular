@@ -1,7 +1,6 @@
 // Inicio de la App "Buzón Inteligente" (propuesta 5, validada con el negocio):
 // encabezado centrado, tres botones «vivos» (Bandeja, Buzones, Métricas) con datos
-// reales de /resumen y, debajo, el flujo «Cómo funciona · hoy» con los conteos del
-// día. Pasar sobre un botón ilumina el paso del flujo del que viene.
+// reales de /resumen. (El flujo «Cómo funciona · hoy» se quitó el 2026-12-02.)
 // El revisor no ve el botón Buzones (no configura nada).
 
 import { DecimalPipe } from '@angular/common';
@@ -13,13 +12,6 @@ import { AccessDeniedComponent } from '../../shared/components/access-denied.com
 import { Buzon, BuzonApi, Correo, PERM_ADMIN_BUZON, PERM_PROPIO_BUZON, PERM_VER_BUZON, ResumenInicio } from './buzon.api';
 import { DemoBadgeComponent } from './demo-badge.component';
 import { VolverInicioComponent } from '../../shared/components/volver-inicio.component';
-
-interface Paso {
-  icon: string;
-  titulo: string;
-  texto: string;
-  gradiente: string;
-}
 
 const G_BANDEJA = 'linear-gradient(150deg, #00C83C, #0089B8)';
 const G_BUZONES = 'linear-gradient(150deg, #BF5AF2, #6D4AE0)';
@@ -104,7 +96,6 @@ const REFRESCO_MS = 60_000;
             class="bz-tile relative flex min-h-[280px] min-w-0 flex-col gap-2 overflow-hidden rounded-3xl px-4 py-3.5 text-left text-white shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             [style.background]="g.bandeja"
             (click)="irBandeja()"
-            (mouseenter)="lit.set(2)" (mouseleave)="lit.set(null)" (focus)="lit.set(2)" (blur)="lit.set(null)"
           >
             <span class="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_60%_at_50%_-10%,rgba(255,255,255,.28),transparent_60%)]"></span>
             <span class="relative flex items-center justify-between gap-2">
@@ -114,9 +105,6 @@ const REFRESCO_MS = 60_000;
                   <lucide-icon name="clock-3" [size]="12" /> En espera desde {{ duracion(flujo()!.validar_desde!) }}
                 </span>
               }
-            </span>
-            <span class="relative inline-flex items-center gap-1.5 self-start rounded-full bg-black/15 px-2.5 py-0.5 text-[11px] font-bold">
-              <lucide-icon name="corner-left-down" [size]="12" /> Paso 3 · cuando Nova duda
             </span>
             <span class="relative">
               <span class="block text-[17px] font-bold leading-snug">Bandeja de revisión</span>
@@ -153,7 +141,6 @@ const REFRESCO_MS = 60_000;
               class="bz-tile relative flex min-h-[280px] min-w-0 flex-col gap-2 overflow-hidden rounded-3xl px-4 py-3.5 text-left text-white shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
               [style.background]="g.buzones"
               (click)="irA('/apps/buzon-inteligente/buzones')"
-              (mouseenter)="lit.set('todos')" (mouseleave)="lit.set(null)" (focus)="lit.set('todos')" (blur)="lit.set(null)"
             >
               <span class="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_60%_at_50%_-10%,rgba(255,255,255,.28),transparent_60%)]"></span>
               <span class="relative flex items-center justify-between gap-2">
@@ -161,9 +148,6 @@ const REFRESCO_MS = 60_000;
                 @if (alertas().length) {
                   <span class="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#C4183C]">{{ alertas().length }} por atender</span>
                 }
-              </span>
-              <span class="relative inline-flex items-center gap-1.5 self-start rounded-full bg-black/15 px-2.5 py-0.5 text-[11px] font-bold">
-                <lucide-icon name="corner-left-down" [size]="12" /> Define los pasos 1 a 4
               </span>
               <span class="relative">
                 <span class="block text-[17px] font-bold leading-snug">Buzones</span>
@@ -197,7 +181,6 @@ const REFRESCO_MS = 60_000;
             class="bz-tile relative flex min-h-[280px] min-w-0 flex-col gap-2 overflow-hidden rounded-3xl px-4 py-3.5 text-left text-white shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             [style.background]="g.metricas"
             (click)="irA('/apps/buzon-inteligente/metricas')"
-            (mouseenter)="lit.set(3)" (mouseleave)="lit.set(null)" (focus)="lit.set(3)" (blur)="lit.set(null)"
           >
             <span class="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_60%_at_50%_-10%,rgba(255,255,255,.28),transparent_60%)]"></span>
             <span class="relative flex items-center justify-between gap-2">
@@ -207,9 +190,6 @@ const REFRESCO_MS = 60_000;
                   <lucide-icon [name]="v >= 0 ? 'trending-up' : 'trending-down'" [size]="12" /> {{ v > 0 ? '+' : '' }}{{ v }}% vs ayer
                 </span>
               }
-            </span>
-            <span class="relative inline-flex items-center gap-1.5 self-start rounded-full bg-black/15 px-2.5 py-0.5 text-[11px] font-bold">
-              <lucide-icon name="corner-left-down" [size]="12" /> Mide el resultado del paso 4
             </span>
             <span class="relative">
               <span class="block text-[17px] font-bold leading-snug">Métricas y auditoría</span>
@@ -233,42 +213,6 @@ const REFRESCO_MS = 60_000;
           </button>
         </div>
 
-        <!-- Cómo funciona · hoy -->
-        <section class="glass grid gap-1 rounded-3xl px-4 py-2.5 shadow-[var(--shadow-sm)] sm:px-5" aria-labelledby="bz-flujo">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="bz-flujo" class="text-[15px] font-bold text-foreground">Cómo funciona · hoy</h2>
-            @if (resumen()?.sin_asignar; as n) {
-              <button type="button" class="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-500/25 dark:text-amber-300" (click)="irSinAsignar()">
-                <lucide-icon name="user-x" [size]="13" /> {{ n }} {{ n === 1 ? 'correo sin asignar' : 'correos sin asignar' }} <lucide-icon name="arrow-right" [size]="12" />
-              </button>
-            }
-            <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"><span class="bz-pulse h-2 w-2 rounded-full bg-emerald-500"></span> En vivo · toca un paso para ver qué hace</span>
-          </div>
-          <div class="relative grid grid-cols-2 gap-2.5 md:grid-cols-4">
-            <div class="bz-track hidden md:block" aria-hidden="true"><i></i><i></i><i></i></div>
-            @for (p of pasos; track p.titulo; let i = $index) {
-              <button
-                type="button"
-                class="bz-node relative z-[1] grid justify-items-center gap-0.5 rounded-[18px] px-1.5 py-1.5 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                [class.bz-lit]="iluminado(i)"
-                [attr.aria-expanded]="abierto() === i"
-                [attr.aria-controls]="'bz-paso-detalle'"
-                (click)="abierto.set(abierto() === i ? null : i)"
-              >
-                <span class="flex h-9 w-9 items-center justify-center rounded-[12px] text-white shadow-[var(--shadow-md)]" [style.background]="p.gradiente"><lucide-icon [name]="p.icon" [size]="17" /></span>
-                <span class="text-lg font-extrabold leading-tight tabular-nums text-foreground">{{ conteos()[i].n }}</span>
-                <span class="text-xs font-semibold text-foreground">{{ p.titulo }}</span>
-                <span class="text-[11px] leading-tight" [class]="conteos()[i].alerta ? 'font-semibold text-amber-600 dark:text-amber-400' : 'text-muted-foreground'">{{ conteos()[i].sub }}</span>
-              </button>
-            }
-          </div>
-          @if (abierto() !== null) {
-            <p animate.enter="nova-expande" animate.leave="nova-colapsa" id="bz-paso-detalle" class="flex items-start gap-1.5 px-1 pb-0.5 pt-1 text-[13px] text-muted-foreground">
-              <lucide-icon name="info" [size]="14" class="mt-0.5 shrink-0" />
-              <span><b class="text-foreground">Paso {{ abierto()! + 1 }}.</b> {{ pasos[abierto()!].texto }}</span>
-            </p>
-          }
-        </section>
       </div>
     }
   `,
@@ -289,17 +233,6 @@ export class BuzonLandingComponent {
   protected readonly error = signal<string | null>(null);
   private readonly ahora = signal(Date.now());
 
-  /** Paso iluminado por el botón bajo el mouse: índice, 'todos' o null. */
-  protected readonly lit = signal<number | 'todos' | null>(null);
-  protected readonly abierto = signal<number | null>(null);
-
-  protected readonly pasos: Paso[] = [
-    { icon: 'inbox', titulo: 'Llega el correo', texto: 'Nova vigila la carpeta del buzón y reconoce si es la respuesta de un caso que ya existe.', gradiente: G_BANDEJA },
-    { icon: 'scan-text', titulo: 'Lo lee completo', texto: 'Cuerpo y adjuntos: PDF, imágenes y Excel pasan por lectura de documentos.', gradiente: G_BUZONES },
-    { icon: 'sparkles', titulo: 'Clasifica y estructura', texto: 'Con las reglas del área decide el proceso y la etiqueta y extrae los datos. Si duda, lo deja en Validar para que una persona lo revise.', gradiente: G_METRICAS },
-    { icon: 'user-check', titulo: 'Asigna y entrega', texto: 'Busca al responsable en las bases del área, o reparte entre el equipo activo, y mueve el correo a su carpeta.', gradiente: G_BANDEJA },
-  ];
-
   protected readonly esAdmin = computed(() => this.auth.hasPermission(PERM_ADMIN_BUZON));
   /** Admin, editor de algún buzón o «Dueño de buzón» (065, conecta el suyo). El revisor no ve «Buzones». */
   protected readonly puedeConfigurar = computed(() =>
@@ -312,17 +245,6 @@ export class BuzonLandingComponent {
   protected readonly buzonesTile = computed(() => {
     const editables = new Set(this.buzones().filter((b) => b.puede_administrar).map((b) => b.id));
     return (this.resumen()?.buzones ?? []).filter((b) => editables.has(b.id)).slice(0, 4);
-  });
-
-  protected readonly conteos = computed(() => {
-    const f = this.flujo();
-    const sinAsignar = this.resumen()?.sin_asignar ?? 0;
-    return [
-      { n: f?.llegaron ?? 0, sub: 'llegaron hoy', alerta: false },
-      { n: f?.con_adjuntos ?? 0, sub: 'con adjuntos', alerta: false },
-      { n: f?.clasificados ?? 0, sub: `${f?.validar ?? 0} a Validar`, alerta: (f?.validar ?? 0) > 0 },
-      { n: f?.asignados ?? 0, sub: sinAsignar ? `${sinAsignar} sin asignar` : 'asignados', alerta: sinAsignar > 0 },
-    ];
   });
 
   /** Serie de 7 días (hoy al final), con ceros en los días sin ejecutados. */
@@ -392,11 +314,6 @@ export class BuzonLandingComponent {
     this.actualizadoEn.set(Date.now());
   }
 
-  protected iluminado(i: number): boolean {
-    const l = this.lit();
-    return l === 'todos' || l === i;
-  }
-
   protected iconoAlerta(tipo: string): string {
     const iconos: Record<string, string> = { conexion: 'plug', error: 'alert-triangle', reglas: 'scroll-text', equipo: 'users', base: 'file-spreadsheet' };
     return iconos[tipo] ?? 'alert-triangle';
@@ -426,11 +343,6 @@ export class BuzonLandingComponent {
 
   protected irBandeja(): void {
     void this.router.navigate(['/apps/buzon-inteligente/bandeja']);
-  }
-
-  /** La cola del líder: correos de grupos de personas que quedaron sin responsable. */
-  protected irSinAsignar(): void {
-    void this.router.navigate(['/apps/buzon-inteligente/bandeja'], { queryParams: { sin_asignar: 1 } });
   }
 
   protected irA(path: string): void {
