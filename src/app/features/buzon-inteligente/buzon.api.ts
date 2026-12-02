@@ -651,6 +651,17 @@ export interface ProcesoCompletoIn {
 /** [qué cambió, antes, después] del borrador frente a la versión vigente. */
 export type CambioRegla = [string, string, string];
 
+/** «Descartar borrador»: lo descartado, lo que quedó distinto y el detalle. */
+export interface DescarteBorrador {
+  version: number;
+  descartados: CambioRegla[];
+  pendientes: CambioRegla[];
+  procesos_restaurados: string[];
+  procesos_quitados: string[];
+  etiquetas_desactivadas: string[];
+  sin_restaurar: string[];
+}
+
 export interface VersionReglas {
   version: number;
   cambios: CambioRegla[];
@@ -2021,6 +2032,14 @@ export class BuzonApi {
     return this.conDemo(
       () => this.api.fetch<{ version: number; restaurada: number; cambios: CambioRegla[] }>(`${BASE}/buzones/${buzonId}/versiones/${version}/restaurar`, { method: 'POST' }),
       () => this.demo.restaurarVersion(buzonId, version, this.auth.user().correo),
+    );
+  }
+
+  /** Deja el borrador igual a la versión vigente (no publica nada). */
+  descartarBorrador(buzonId: string): Promise<DescarteBorrador> {
+    return this.conDemo(
+      () => this.api.fetch<DescarteBorrador>(`${BASE}/buzones/${buzonId}/versiones/descartar-borrador`, { method: 'POST' }),
+      () => { throw new Error('En la demostración no se descarta el borrador.'); },
     );
   }
 
