@@ -12,7 +12,7 @@ import { Component, OnInit, computed, effect, inject, input, output, signal } fr
 import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
 import { AlmaSwitchComponent } from '../../shared/components/alma-switch.component';
-import { Buzon, BuzonApi, Categoria, EstadoReglas, Grupo, Proceso, VersionReglas } from './buzon.api';
+import { Buzon, BuzonApi, Categoria, EstadoReglas, Grupo, PROMPT_LARGO_CHARS, Proceso, VersionReglas } from './buzon.api';
 // «Descartar borrador» (2026-12-02): el borrador vuelve a la versión vigente sin publicar.
 import { primerParrafo } from './buzon-casillas';
 import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.component';
@@ -49,6 +49,12 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
               @else { <span class="badge b-slate">Sin versión publicada</span> }
             </p>
             <p class="xs muted" style="margin-top:4px">Cada caso es un proceso con su propio texto. Nova lo reconoce, saca sus datos y lo deja salir solo o lo manda a Validar si algo de lo que pide el texto no se cumple.</p>
+            @if (!enAsistente() && tamanoTextos() >= avisoDesde) {
+              <p class="xs" style="margin-top:6px;display:flex;gap:6px;align-items:flex-start" [style.color]="tamanoTextos() >= recomendado ? 'var(--amber)' : null" [class.muted]="tamanoTextos() < recomendado">
+                <lucide-icon name="info" [size]="13" style="flex:none;margin-top:1px" />
+                <span>Los textos de los procesos suman {{ tamanoTextos().toLocaleString('es-CO') }} caracteres{{ tamanoTextos() >= recomendado ? ', más de lo recomendado' : '' }}. Recomendamos menos de {{ recomendado.toLocaleString('es-CO') }} (con el correo y sus adjuntos, cada consulta a la IA queda cerca de 200.000): un prompt más largo hace a Nova más lenta y costosa, y es más fácil que dos reglas se contradigan. Antes de agregar, revisa si hay reglas repetidas que se puedan unir o quitar.</span>
+              </p>
+            }
           </div>
           <div class="row">
             @if (!enAsistente() && (buzon().version_reglas || simples().length)) {
@@ -187,7 +193,9 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
             <button type="button" class="btn sm" [class.primary]="promptCual() === 'borrador'" [class.outline]="promptCual() !== 'borrador'"
               [attr.aria-pressed]="promptCual() === 'borrador'" (click)="cargarPrompt('borrador')">
               Borrador@if (est()?.borrador) { · con cambios sin publicar }</button>
-            <span class="xs muted" style="flex:1">@if (promptTexto(); as t) { {{ caracteres() }} caracteres }</span>
+            <span class="xs muted" style="flex:1">@if (promptTexto(); as t) { {{ caracteres() }} caracteres
+              @if (t.length >= recomendado) { <span style="color:var(--amber)">· más de lo recomendado ({{ recomendado.toLocaleString('es-CO') }})</span> }
+              @else if (t.length >= avisoDesde) { · cerca de lo recomendado ({{ recomendado.toLocaleString('es-CO') }}) } }</span>
             <button type="button" class="btn outline sm" [disabled]="!promptTexto()" (click)="copiarPrompt()"><lucide-icon name="copy" [size]="13" /> Copiar</button>
             <button type="button" class="btn outline sm" [disabled]="!promptTexto()" (click)="descargarPrompt()"><lucide-icon name="download" [size]="13" /> Descargar .txt</button>
           </div>
@@ -293,6 +301,15 @@ export class ProcesosSimplesTabComponent implements OnInit {
   /** Proceso a confirmar para eliminar, y el que se está eliminando. */
   protected readonly eliminarDe = signal<Proceso | null>(null);
   protected readonly confirmarDescarte = signal(false);
+  /** Tamaño recomendado de las instrucciones (no es un límite: el modelo acepta mucho más).
+   *  Con el formato de respuesta (~10.000) y el correo (hasta 60.000) cada consulta queda
+   *  en ~200.000 caracteres. Se avisa desde 110.000, sin alarma, para recortar a tiempo. */
+  protected readonly recomendado = PROMPT_LARGO_CHARS;
+  protected readonly avisoDesde = 110_000;
+  /** Texto de los procesos activos + reglas generales del buzón: casi todo el prompt. */
+  protected readonly tamanoTextos = computed(() =>
+    this.simples().filter((p) => p.activo).reduce((t, p) => t + (p.reglas?.length ?? 0), 0)
+    + (this.buzon().reglas_generales?.length ?? 0));
   protected readonly descartando = signal(false);
   /** «Ver prompt completo»: cuál se muestra y su texto (prompt + formato de respuesta). */
   protected readonly promptAbierto = signal(false);
