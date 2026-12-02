@@ -1399,7 +1399,7 @@ export class BandejaBuzonComponent {
         .filter((e) => !['decision', 'datos', 'duplicado'].includes(e.tipo))
         .map((e) => ({ icon: this.iconoEjecucion(e.tipo), texto: e.detalle || this.nombreEjecucion(e.tipo), estado: e.resultado }));
     }
-    const previstas = c.acciones_previstas.map((a) => ({ icon: this.iconoEjecucion(a.tipo), texto: resumenAccion(a), estado: null as string | null }));
+    const previstas = c.acciones_previstas.map((a) => ({ icon: this.iconoEjecucion(a.tipo), texto: resumenAccion(a, c.categoria_clave), estado: null as string | null }));
     const asig = this.asignadoTexto(c);
     if (asig && asig.quien) previstas.push({ icon: 'folder-input', texto: `Asignado a ${asig.quien}`, estado: null });
     if (c.estado === 'revision') previstas.push({ icon: 'clock', texto: 'Al aprobar: acciones de la etiqueta elegida', estado: null });

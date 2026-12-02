@@ -1156,15 +1156,19 @@ export function iconoAccion(tipo: string): string {
 /** Texto corto de una acción para chips ("Mover a 4X1000 Davivienda"). */
 /** Umbral propio y acciones activas de una etiqueta, en una línea. */
 export function resumenEtiqueta(c: Categoria): string {
-  const acc = c.acciones.filter((a) => a.activa).map((a) => resumenAccion(a)).join(' · ') || 'Sin acciones';
+  const acc = c.acciones.filter((a) => a.activa).map((a) => resumenAccion(a, c.clave)).join(' · ') || 'Sin acciones';
   return `${c.umbral_confianza != null ? `Umbral propio ${Math.round(c.umbral_confianza * 100)} % · ` : ''}${acc}`;
 }
 
-export function resumenAccion(a: { tipo: string; parametros: Record<string, unknown> }): string {
+/** `etiqueta`: la del correo o la que se edita. «Categorizar» sin categoría propia pone
+ *  esa (así lo ejecuta el backend), no una vacía. */
+export function resumenAccion(a: { tipo: string; parametros: Record<string, unknown> }, etiqueta?: string | null): string {
   const p = a.parametros ?? {};
   switch (a.tipo) {
-    case 'categorizar':
-      return `Etiqueta “${p['categoria'] ?? ''}”`;
+    case 'categorizar': {
+      const nombre = String(p['categoria'] ?? '').trim() || etiqueta || '';
+      return nombre ? `Etiqueta “${nombre}”` : 'Etiqueta del proceso';
+    }
     case 'mover':
       return `Mover a “${p['carpeta'] ?? ''}”`;
     case 'reenviar': {
