@@ -1375,12 +1375,19 @@ export class DemoStore {
     this.bases
       .filter((x) => x.estado === 'rechazado' || (x.motivo && x.estado === 'ok'))
       .forEach((x) => alertas.push({ tipo: 'base', base_id: x.id, texto: `${x.nombre}: ${x.motivo ?? 'última carga rechazada'}` }));
-    const semana = [11, 14, 9, 16, 13, 15].map((n, i) => ({
-      fecha: new Date(Date.now() - (6 - i) * 86_400_000).toISOString().slice(0, 10),
-      ejecutados: n,
+    // Fechas locales, como las agrupa el backend (día de Bogotá).
+    const diaLocal = (atras: number) => {
+      const f = new Date();
+      f.setDate(f.getDate() - atras);
+      return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+    };
+    const semana: { fecha: string; llegaron: number; ejecutados: number }[] = [14, 18, 11, 20, 17, 19].map((n, i) => ({
+      fecha: diaLocal(6 - i),
+      llegaron: n,
+      ejecutados: Math.round(n * 0.7),
     }));
     const ejecutadosHoy = hoy.filter((c) => c.estado === 'ejecutado').length;
-    semana.push({ fecha: new Date().toISOString().slice(0, 10), ejecutados: ejecutadosHoy });
+    semana.push({ fecha: diaLocal(0), llegaron: hoy.length, ejecutados: ejecutadosHoy });
     return {
       buzones: this.buzones.map((b) => ({
         id: b.id,
@@ -1399,6 +1406,7 @@ export class DemoStore {
         asignados: hoy.filter((c) => c.asignado_a).length,
         ejecutados: ejecutadosHoy,
         validar_desde: desde,
+        mes: semana.reduce((t, d) => t + d.llegaron, 0) + 160,
         semana,
       },
       sin_asignar: this.correos.filter((c) => c.grupo_id && !c.asignado_a && this.grupos.find((g) => g.id === c.grupo_id)?.destino === 'personas').length,

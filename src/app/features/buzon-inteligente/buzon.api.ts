@@ -948,7 +948,10 @@ export interface FlujoHoy {
   ejecutados: number;
   /** Recepción del más antiguo en Validar. */
   validar_desde: string | null;
-  semana: { fecha: string; ejecutados: number }[];
+  /** Correos llegados en el mes en curso (día de Bogotá), como la tabla de Métricas. */
+  mes?: number;
+  /** Por día de llegada en Bogotá. `llegaron` falta en backends anteriores. */
+  semana: { fecha: string; llegaron?: number; ejecutados: number }[];
 }
 
 export interface AlertaInicio {
