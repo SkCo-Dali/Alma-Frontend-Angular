@@ -13,6 +13,7 @@ import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
 import { AlmaSwitchComponent } from '../../shared/components/alma-switch.component';
 import { Buzon, BuzonApi, Categoria, EstadoReglas, Grupo, Proceso, VersionReglas } from './buzon.api';
+// «Descartar borrador» (2026-12-02): el borrador vuelve a la versión vigente sin publicar.
 import { primerParrafo } from './buzon-casillas';
 import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.component';
 
@@ -54,8 +55,13 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
               <button type="button" class="btn outline sm" (click)="abrirPrompt()" title="El texto completo que recibe la IA, solo lectura">
                 <lucide-icon name="scroll-text" [size]="13" /> Ver prompt completo</button>
             }
+            @if (est()?.borrador && !enAsistente() && buzon().version_reglas) {
+              <button type="button" class="btn ghost sm" [disabled]="publicando() || descartando()" (click)="confirmarDescarte.set(true)"
+                title="Deja el borrador igual a la versión publicada">
+                <lucide-icon name="undo-2" [size]="13" /> Descartar borrador</button>
+            }
             @if (est()?.borrador && !enAsistente()) {
-              <button type="button" class="btn outline sm" [disabled]="publicando()" (click)="publicar()" [title]="(est()?.cambios?.length ?? 0) + ' cambio(s) sin publicar'">
+              <button type="button" class="btn outline sm" [disabled]="publicando() || descartando()" (click)="publicar()" [title]="(est()?.cambios?.length ?? 0) + ' cambio(s) sin publicar'">
                 <lucide-icon [name]="publicando() ? 'loader-2' : 'upload-cloud'" [size]="13" [class.animate-spin]="publicando()" /> {{ publicando() ? 'Publicando…' : 'Publicar v' + siguiente() }}</button>
             }
             <button type="button" class="btn primary sm" (click)="abrir(null, 0)"><lucide-icon name="plus" [size]="13" /> Nuevo proceso</button>
@@ -195,6 +201,29 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
       </div>
     }
 
+    @if (confirmarDescarte()) {
+      <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !descartando() && confirmarDescarte.set(false)">
+        <div class="modal solid sm" role="dialog" aria-modal="true" aria-label="Descartar borrador" style="max-height:85vh;display:flex;flex-direction:column;gap:10px">
+          <div class="row between">
+            <h2 class="sm b">¿Descartar el borrador?</h2>
+            <button type="button" class="btn ghost" [disabled]="descartando()" (click)="confirmarDescarte.set(false)" aria-label="Cerrar"><lucide-icon name="x" [size]="16" /></button>
+          </div>
+          <p class="xs muted">Los procesos vuelven a como están en la <b>v{{ buzon().version_reglas }}</b> publicada: los textos editados vuelven, los procesos eliminados regresan y los nuevos se quitan. Se pierden también los cambios de otras personas en este buzón. Nova sigue clasificando igual: no se publica nada, ni se tocan los correos ni la asignación.</p>
+          <p class="xs b">Se descartan {{ est()?.cambios?.length ?? 0 }} cambio(s):</p>
+          <ul class="xs" style="margin:0;padding-left:18px;overflow:auto;min-height:0">
+            @for (c of (est()?.cambios ?? []).slice(0, 15); track $index) { <li>{{ c[0] }}</li> }
+            @if ((est()?.cambios?.length ?? 0) > 15) { <li class="muted">y {{ est()!.cambios.length - 15 }} más</li> }
+          </ul>
+          <div class="row" style="justify-content:flex-end">
+            <button type="button" class="btn outline" [disabled]="descartando()" (click)="confirmarDescarte.set(false)">Cancelar</button>
+            <button type="button" class="btn outline danger" [disabled]="descartando()" (click)="descartar()">
+              <lucide-icon [name]="descartando() ? 'loader-2' : 'undo-2'" [size]="14" [class.animate-spin]="descartando()" />
+              {{ descartando() ? 'Descartando…' : 'Descartar borrador' }}</button>
+          </div>
+        </div>
+      </div>
+    }
+
     @if (eliminarDe(); as p) {
       <div class="scrim" (click)="$event.target !== $event.currentTarget ? null : !eliminando() && eliminarDe.set(null)">
         <div class="modal solid sm" role="dialog" aria-modal="true" aria-label="Eliminar proceso">
@@ -263,6 +292,8 @@ export class ProcesosSimplesTabComponent implements OnInit {
   protected readonly restaurando = signal<number | null>(null);
   /** Proceso a confirmar para eliminar, y el que se está eliminando. */
   protected readonly eliminarDe = signal<Proceso | null>(null);
+  protected readonly confirmarDescarte = signal(false);
+  protected readonly descartando = signal(false);
   /** «Ver prompt completo»: cuál se muestra y su texto (prompt + formato de respuesta). */
   protected readonly promptAbierto = signal(false);
   protected readonly promptCual = signal<'vigente' | 'borrador'>('vigente');
@@ -499,6 +530,26 @@ export class ProcesosSimplesTabComponent implements OnInit {
       this.toast.error('No se pudo volver a esa versión', e instanceof Error ? e.message : String(e));
     } finally {
       this.restaurando.set(null);
+    }
+  }
+
+  protected async descartar(): Promise<void> {
+    if (this.descartando()) return;
+    this.descartando.set(true);
+    try {
+      const r = await this.api.descartarBorrador(this.buzon().id);
+      this.confirmarDescarte.set(false);
+      await this.recargar();
+      if (r.sin_restaurar.length || r.pendientes.length) {
+        this.toast.show(`Borrador descartado, con diferencias`,
+          `No se pudo volver del todo a la v${r.version}: ${[...r.sin_restaurar, ...r.pendientes.map((c) => c[0])].slice(0, 4).join(', ')}.`);
+      } else {
+        this.toast.show(`Borrador descartado`, `Los procesos quedaron como en la v${r.version} publicada.`);
+      }
+    } catch (e) {
+      this.toast.error('No se pudo descartar el borrador', e instanceof Error ? e.message : String(e));
+    } finally {
+      this.descartando.set(false);
     }
   }
 
