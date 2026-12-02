@@ -219,6 +219,8 @@ export interface CommissionConfigRecord {
   company_email: string;
   classification: string;
   special_classification: string;
+  /** Clasificación del agente: condiciona la exclusividad y la cesantía de Tradicional. */
+  agent_classification: string | null;
   third_party_id: number;
   fiscal_area: string;
   fiscal_area_cesco: string;
