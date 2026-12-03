@@ -4,7 +4,7 @@
 // responsables que no se reconocen en el equipo («Vincular a…») y (2) simular
 // la cadena en el modo demostración. Mantener alineado con el backend.
 
-import type { Base, Comparacion, Grupo, GrupoIn, PasoTraza, Persona, PersonaIn, ResultadoAsignacion } from './buzon.api';
+import type { Base, Comparacion, Cruce, Grupo, GrupoIn, PasoTraza, Persona, PersonaIn, ResultadoAsignacion } from './buzon.api';
 
 /** Cuerpo del PUT de un grupo (reemplaza también sus búsquedas en bases). */
 /** 067: «Reenviar a a@x, b@y» / «Responder al remitente». */
@@ -120,28 +120,37 @@ export function nrm(v: unknown): string {
 }
 
 /** Persona del equipo a la que se refiere un valor de la base: correo, nombre
- *  completo, primer nombre o usuario del correo; o el vínculo guardado. */
-export function reconocer(
+ *  completo, primer nombre o usuario del correo; o el vínculo guardado. Si nada de
+ *  eso coincide, su carpeta («Analista 5» → quien tiene la carpeta «Analista 5»,
+ *  también la última parte de una ruta). Igual que `reconocer` del backend. */
+export function reconocer<T extends Pick<Persona, 'nombre' | 'correo'> & { carpeta?: string | null }>(
   valor: unknown,
-  equipo: Pick<Persona, 'nombre' | 'correo'>[],
+  equipo: T[],
   vinculos?: Record<string, string> | null,
-): Pick<Persona, 'nombre' | 'correo'> | null {
+): T | null {
   const n = nrm(valor);
   if (!n) return null;
   const vinculado = vinculos?.[n];
-  return (
-    equipo.find((p) => {
-      const correo = (p.correo ?? '').toLowerCase();
-      const nombre = p.nombre ?? '';
-      return (
-        (vinculado && correo === vinculado.toLowerCase()) ||
-        nrm(correo) === n ||
-        nrm(nombre) === n ||
-        (nombre && nrm(nombre.split(/\s+/)[0]) === n) ||
-        nrm(correo.split('@')[0]) === n
-      );
-    }) ?? null
-  );
+  const directa = equipo.find((p) => {
+    const correo = (p.correo ?? '').toLowerCase();
+    const nombre = p.nombre ?? '';
+    return (
+      (vinculado && correo === vinculado.toLowerCase()) ||
+      nrm(correo) === n ||
+      nrm(nombre) === n ||
+      (nombre && nrm(nombre.split(/\s+/)[0]) === n) ||
+      nrm(correo.split('@')[0]) === n
+    );
+  });
+  if (directa) return directa;
+  // Vinculado a alguien que ya no está en el equipo: no se adivina por carpeta.
+  if (vinculado) return null;
+  // Si dos personas comparten la carpeta no se sabe cuál es: no se reconoce.
+  const porCarpeta = equipo.filter((p) => {
+    const c = (p.carpeta ?? '').trim();
+    return !!c && (nrm(c) === n || nrm(c.replace(/\\/g, '/').split('/').pop()) === n);
+  });
+  return porCarpeta.length === 1 ? porCarpeta[0] : null;
 }
 
 export function activo(p: Persona | null | undefined, grupoId: string): boolean {
@@ -321,4 +330,125 @@ export function resumenCruces(cruces: { campo: string; columna: string; union?: 
       return g.length > 1 ? `(${t})` : t;
     })
     .join(' o ');
+}
+
+/** Un cruce probado con correos reales. */
+export interface PruebaCruce {
+  campo: string;
+  columna: string;
+  /** Correos que traen el dato. */
+  viene: number;
+  /** De esos, cuántos encuentran fila en la base. */
+  encuentra: number;
+  /** Veces que se repite el valor más frecuente (un mismo valor en casi todos = sospechoso). */
+  repetido: number;
+}
+
+export interface PruebaCruces {
+  total: number;
+  cruces: PruebaCruce[];
+  /** A quién iría cada correo (nombre de la persona o el valor sin reconocer). */
+  destinos: { quien: string; n: number; reconocido: boolean }[];
+  sinCoincidencia: number;
+  /** La fila encontrada tiene responsables distintos. */
+  conflicto: number;
+  avisos: string[];
+}
+
+/** «Probar con correos reales»: aplica los cruces de la regla a los datos de correos
+ *  recientes contra TODAS las filas de la base y avisa lo que se ve raro. Misma lógica
+ *  de comparación que la asignación (Y dentro de un grupo, O entre grupos). */
+export function probarCruces(
+  cruces: Cruce[],
+  resp: string,
+  filas: Record<string, string>[],
+  datos: Record<string, unknown>[],
+  equipo: (Pick<Persona, 'nombre' | 'correo'> & { carpeta?: string | null })[],
+  vinculos?: Record<string, string> | null,
+): PruebaCruces {
+  // Índice por cruce: valor normalizado → filas. «aprox» además compara por similitud.
+  const indices = cruces.map((c) => {
+    const m = new Map<string, number[]>();
+    filas.forEach((f, i) => {
+      const k = normaliza(f[c.columna], c.comparacion);
+      if (!k) return;
+      const ids = m.get(k);
+      if (ids) ids.push(i);
+      else m.set(k, [i]);
+    });
+    return m;
+  });
+  const filasDe = (ci: number, valor: unknown): number[] => {
+    const c = cruces[ci];
+    const v = normaliza(primerValor(valor), c.comparacion);
+    if (!v) return [];
+    const exactas = indices[ci].get(v);
+    if (exactas || c.comparacion !== 'aprox') return exactas ?? [];
+    const out: number[] = [];
+    indices[ci].forEach((ids, k) => {
+      if (Math.abs(k.length - v.length) <= 4 && coincide(v, k, 'aprox')) out.push(...ids);
+    });
+    return out;
+  };
+
+  const porCruce: PruebaCruce[] = cruces.map((c) => ({ campo: c.campo, columna: c.columna, viene: 0, encuentra: 0, repetido: 0 }));
+  const frecuencias = cruces.map(() => new Map<string, number>());
+  const destinos = new Map<string, { quien: string; n: number; reconocido: boolean }>();
+  let sin = 0;
+  let conflicto = 0;
+  const grupos = gruposDeCruces(cruces.map((c, i) => ({ ...c, i })));
+
+  for (const d of datos) {
+    cruces.forEach((c, ci) => {
+      const v = normaliza(primerValor(d[c.campo]), c.comparacion);
+      if (!v) return;
+      porCruce[ci].viene++;
+      frecuencias[ci].set(v, (frecuencias[ci].get(v) ?? 0) + 1);
+      if (filasDe(ci, d[c.campo]).length) porCruce[ci].encuentra++;
+    });
+    let encontradas: number[] | null = null;
+    for (const g of grupos) {
+      let comunes: number[] | null = null;
+      for (const c of g) {
+        const ids = filasDe(c.i, d[c.campo]);
+        comunes = comunes === null ? ids : comunes.filter((x) => ids.includes(x));
+        if (!comunes.length) break;
+      }
+      if (comunes && comunes.length) {
+        encontradas = comunes;
+        break;
+      }
+    }
+    if (!encontradas) {
+      sin++;
+      continue;
+    }
+    const responsables = [...new Set(encontradas.map((i) => (filas[i][resp] ?? '').trim()).filter(Boolean))];
+    if (responsables.length !== 1) {
+      conflicto++;
+      continue;
+    }
+    const p = reconocer(responsables[0], equipo, vinculos);
+    const clave = p ? p.correo : `?${responsables[0]}`;
+    const actual = destinos.get(clave) ?? { quien: p ? p.nombre : responsables[0], n: 0, reconocido: !!p };
+    actual.n++;
+    destinos.set(clave, actual);
+  }
+  porCruce.forEach((pc, ci) => (pc.repetido = Math.max(0, ...frecuencias[ci].values())));
+
+  const avisos: string[] = [];
+  const total = datos.length;
+  porCruce.forEach((pc) => {
+    if (total >= 10 && pc.viene < total * 0.2)
+      avisos.push(`«${pc.campo}» casi nunca viene en los correos (${pc.viene} de ${total}): revisa que el proceso lo extraiga.`);
+    else if (pc.viene >= 10 && pc.encuentra < pc.viene * 0.2)
+      avisos.push(`«${pc.campo}» casi nunca está en la columna ${pc.columna} (${pc.encuentra} de ${pc.viene}): puede que no sea el dato que trae esa columna.`);
+    if (pc.viene >= 10 && pc.repetido >= pc.viene * 0.5)
+      avisos.push(`El mismo valor de «${pc.campo}» viene en ${pc.repetido} de ${pc.viene} correos: todos irían a la misma persona. ¿Es un dato fijo, como el NIT de Skandia?`);
+  });
+  const lista = [...destinos.values()].sort((a, b) => b.n - a.n);
+  const top = lista[0];
+  if (top && total >= 10 && top.n >= total * 0.6)
+    avisos.push(`${top.n} de ${total} correos irían a ${top.quien}: revisa que el cruce no esté encontrando siempre la misma fila.`);
+  return { total, cruces: porCruce, destinos: lista, sinCoincidencia: sin, conflicto, avisos };
 }
