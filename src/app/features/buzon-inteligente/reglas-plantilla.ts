@@ -1,8 +1,7 @@
 // Plantilla de prompt para la IA corporativa y ejemplo FICTICIO (Atención a Proveedores de
 // una empresa inventada). La PARTE A le explica a la IA qué es Nova y cómo entrevistar al
 // área; la PARTE B es la estructura que Nova parte por títulos: lo general va a la IA en
-// cada correo y cada «# PROCESO n - CLAVE» queda como reglas de ese proceso (069). El
-// «Resumen para el filtro» alimenta el paso 1 de la clasificación en dos pasos (075).
+// cada correo y cada «# PROCESO n - CLAVE» queda como reglas de ese proceso (069).
 
 export const PLANTILLA_PROMPT = `PLANTILLA PARA CREAR LAS REGLAS DE UN BUZÓN · NOVA (Buzón Inteligente)
 
@@ -23,11 +22,9 @@ QUÉ ES NOVA Y CÓMO USA ESTE TEXTO (tenlo presente en cada pregunta)
 1. Nova lee cada correo que llega al buzón: asunto, remitente, fecha, cuerpo y el texto de
    los adjuntos (PDF, Excel, imágenes leídas con OCR). Con estas reglas decide a qué
    PROCESO pertenece, qué ETIQUETA le pone y qué DATOS extrae.
-2. Clasifica en dos pasos. Paso 1: un modelo pequeño lee solo el resumen de cada proceso
-   (señales, exclusiones y una línea por etiqueta) y decide el proceso. Paso 2: el modelo
-   grande lee las reglas completas de ESE proceso más las reglas generales. Por eso el
-   «Resumen para el filtro» de cada proceso debe bastar para reconocerlo, y cada proceso
-   debe entenderse solo, sin depender del texto de otro proceso.
+2. Clasifica en un solo paso: la IA lee las reglas generales y las de todos los procesos y
+   decide. Aun así, el «Resumen para el filtro» de cada proceso debe bastar para
+   reconocerlo, y cada proceso debe entenderse solo, sin depender del texto de otro.
 3. Nova parte el texto por sus títulos. Cada bloque que empieza con «# PROCESO n - CLAVE»
    es de ese proceso; lo demás son reglas generales y van a la IA en TODOS los correos.
    Las reglas generales cuestan en cada correo: cortas y solo lo que aplica a todos.
