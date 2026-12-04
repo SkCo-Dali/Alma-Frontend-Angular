@@ -703,6 +703,29 @@ export interface OpcionesBuzon {
   dominios_correo?: string[];
 }
 
+/** Un despliegue de IA y cuándo lo retira Azure (null = sin fecha publicada). */
+export interface ModeloIA {
+  nombre: string;
+  modelo: string;
+  version: string | null;
+  retiro: string | null;
+  dias: number | null;
+  nivel: 'ok' | 'aviso' | 'urgente';
+  buzones?: string[];
+}
+
+/** Modelo de IA de la plataforma (GET/PUT /ia/modelo) y aviso de su retiro. */
+export interface EstadoModeloIA {
+  modelo: ModeloIA;
+  modelo_ruteo: ModeloIA;
+  propios: ModeloIA[];
+  nivel: 'ok' | 'aviso' | 'urgente';
+  disponibles: ModeloIA[];
+  elegido_por: string | null;
+  elegido_en: string | null;
+  puede_cambiar: boolean;
+}
+
 export interface NombreBuzon {
   nombre: string;
   disponible: boolean;
@@ -1951,6 +1974,16 @@ export class BuzonApi {
   /** Solo demostración: en vez del inicio de sesión de Microsoft, el buzón queda conectado. */
   simularConexionDemo(buzonId: string, modo: ModoConexion = 'propia'): Buzon {
     return this.demo.conectarDemo(buzonId, this.auth.user().correo, modo === 'compartida');
+  }
+
+  /** Modelo de IA de la plataforma y fecha de retiro (aviso del portal). */
+  modeloIA(): Promise<EstadoModeloIA | null> {
+    return this.conDemo(() => this.api.fetch<EstadoModeloIA>(`${BASE}/ia/modelo`), () => null);
+  }
+
+  /** Solo el administrador de la App: modelo de todos los buzones sin modelo propio. */
+  elegirModeloIA(modelo: string, modelo_ruteo: string): Promise<EstadoModeloIA> {
+    return this.api.fetch<EstadoModeloIA>(`${BASE}/ia/modelo`, { method: 'PUT', body: JSON.stringify({ modelo, modelo_ruteo }) });
   }
 
   /** Modelos de IA y dominios de correo que la plataforma ofrece. */
