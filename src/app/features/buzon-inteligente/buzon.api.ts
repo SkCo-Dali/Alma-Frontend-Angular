@@ -717,7 +717,6 @@ export interface ModeloIA {
 /** Modelo de IA de la plataforma (GET/PUT /ia/modelo) y aviso de su retiro. */
 export interface EstadoModeloIA {
   modelo: ModeloIA;
-  modelo_ruteo: ModeloIA;
   propios: ModeloIA[];
   nivel: 'ok' | 'aviso' | 'urgente';
   disponibles: ModeloIA[];
@@ -1982,8 +1981,8 @@ export class BuzonApi {
   }
 
   /** Solo el administrador de la App: modelo de todos los buzones sin modelo propio. */
-  elegirModeloIA(modelo: string, modelo_ruteo: string): Promise<EstadoModeloIA> {
-    return this.api.fetch<EstadoModeloIA>(`${BASE}/ia/modelo`, { method: 'PUT', body: JSON.stringify({ modelo, modelo_ruteo }) });
+  elegirModeloIA(modelo: string): Promise<EstadoModeloIA> {
+    return this.api.fetch<EstadoModeloIA>(`${BASE}/ia/modelo`, { method: 'PUT', body: JSON.stringify({ modelo }) });
   }
 
   /** Modelos de IA y dominios de correo que la plataforma ofrece. */

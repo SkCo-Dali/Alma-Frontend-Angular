@@ -21,7 +21,7 @@ import { BuzonApi, EstadoModeloIA, ModeloIA } from './buzon.api';
           <span>
             {{ texto(m) }}
             @if (e.puede_cambiar && selector()) {
-              <button type="button" class="btn ghost xs" (click)="abierto.set(true)">Cambiar modelo</button>
+              <button type="button" class="btn ghost xs" style="margin-left:6px" (click)="abierto.set(true)">Cambiar modelo</button>
             } @else if (!e.puede_cambiar) {
               Ponte en contacto con el administrador de Nova para actualizarlo.
             }
@@ -36,27 +36,20 @@ import { BuzonApi, EstadoModeloIA, ModeloIA } from './buzon.api';
               <button type="button" class="btn ghost" aria-label="Cerrar" (click)="abierto.set(false)"><lucide-icon name="x" [size]="16" /></button>
             </div>
             <p class="xs muted">Aplica a todos los buzones que no eligieron un modelo propio en Ajustes. Pruébalo antes en Dev con «Probar» y la prueba en seco.</p>
-            <div class="row" style="gap:12px;flex-wrap:wrap">
-              <label class="stack xs" style="gap:4px">Clasificación
-                <select class="input sm" [(ngModel)]="modelo" aria-label="Modelo de clasificación">
-                  @for (d of e.disponibles; track d.nombre) { <option [value]="d.nombre" [disabled]="vencido(d)">{{ etiqueta(d) }}</option> }
-                </select>
-              </label>
-              <label class="stack xs" style="gap:4px">Paso 1 (ruteo)
-                <select class="input sm" [(ngModel)]="ruteo" aria-label="Modelo del paso 1">
-                  @for (d of e.disponibles; track d.nombre) { <option [value]="d.nombre" [disabled]="vencido(d)">{{ etiqueta(d) }}</option> }
-                </select>
-              </label>
-            </div>
+            <label class="stack xs" style="gap:4px">Modelo
+              <select class="input sm" [(ngModel)]="modelo" aria-label="Modelo de IA">
+                @for (d of e.disponibles; track d.nombre) { <option [value]="d.nombre" [disabled]="vencido(d)">{{ etiqueta(d) }}</option> }
+              </select>
+            </label>
             @if (e.elegido_por) { <p class="xxs muted">Último cambio: {{ e.elegido_por }} · {{ e.elegido_en?.slice(0, 10) }}</p> }
             <div class="row">
-              <button type="button" class="btn primary sm" [disabled]="guardando() || (modelo === e.modelo.nombre && ruteo === e.modelo_ruteo.nombre)" (click)="guardar()">
+              <button type="button" class="btn primary sm" [disabled]="guardando() || modelo === e.modelo.nombre" (click)="guardar()">
                 {{ guardando() ? 'Guardando…' : 'Guardar' }}
               </button>
             </div>
           </div>
         } @else if (!porVencer().length) {
-          <p class="xxs muted">Modelo de IA: <b>{{ e.modelo.nombre }}</b> · <button type="button" class="btn ghost xs" (click)="abierto.set(true)">Cambiar</button></p>
+          <p class="xxs muted row" style="gap:6px;align-items:center">Modelo de IA: <b>{{ e.modelo.nombre }}</b><span aria-hidden="true">·</span><button type="button" class="btn ghost xs" (click)="abierto.set(true)">Cambiar</button></p>
         }
       }
     }
@@ -73,14 +66,13 @@ export class AvisoModeloIaComponent implements OnInit {
   protected readonly abierto = signal(false);
   protected readonly guardando = signal(false);
   protected modelo = '';
-  protected ruteo = '';
 
-  /** Modelos en uso con aviso, sin repetir el de la plataforma si el ruteo es el mismo. */
+  /** Modelos en uso con aviso: el de la plataforma y los propios de cada buzón. */
   protected readonly porVencer = computed(() => {
     const e = this.estado();
     if (!e) return [];
     const vistos = new Set<string>();
-    return [e.modelo, e.modelo_ruteo, ...e.propios].filter((m) => {
+    return [e.modelo, ...e.propios].filter((m) => {
       const clave = m.nombre + (m.buzones?.join() ?? '');
       if (m.nivel === 'ok' || vistos.has(clave)) return false;
       vistos.add(clave);
@@ -95,7 +87,6 @@ export class AvisoModeloIaComponent implements OnInit {
   private fijar(e: EstadoModeloIA | null): void {
     this.estado.set(e);
     this.modelo = e?.modelo.nombre ?? '';
-    this.ruteo = e?.modelo_ruteo.nombre ?? '';
   }
 
   protected texto(m: ModeloIA): string {
@@ -116,7 +107,7 @@ export class AvisoModeloIaComponent implements OnInit {
   protected async guardar(): Promise<void> {
     this.guardando.set(true);
     try {
-      this.fijar(await this.api.elegirModeloIA(this.modelo, this.ruteo));
+      this.fijar(await this.api.elegirModeloIA(this.modelo));
       this.abierto.set(false);
       this.toast.show('Modelo de IA actualizado', `Los buzones sin modelo propio usan ${this.modelo} desde el próximo correo.`);
     } catch (e) {
