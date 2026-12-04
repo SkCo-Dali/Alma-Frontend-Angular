@@ -22,6 +22,7 @@ import { Buzon, BuzonApi, PERM_ADMIN_BUZON, PERM_PROPIO_BUZON, PERM_VER_BUZON, R
 import { gradienteBuzon } from './buzon-config.component';
 import { DemoBadgeComponent } from './demo-badge.component';
 import { NuevoBuzonComponent } from './nuevo-buzon.component';
+import { AvisoModeloIaComponent } from './aviso-modelo-ia.component';
 import { VolverInicioComponent } from '../../shared/components/volver-inicio.component';
 
 const ROLES: { id: RolMiembro; nombre: string; ayuda: string }[] = [
@@ -38,7 +39,7 @@ interface MiembroForm {
 
 @Component({
   selector: 'alma-buzones-page',
-  imports: [VolverInicioComponent, FormsModule, RouterLink, LucideAngularModule, AccessDeniedComponent, AlmaCheckboxComponent, AlmaLoaderComponent, DemoBadgeComponent, NuevoBuzonComponent],
+  imports: [VolverInicioComponent, FormsModule, RouterLink, LucideAngularModule, AccessDeniedComponent, AlmaCheckboxComponent, AlmaLoaderComponent, DemoBadgeComponent, NuevoBuzonComponent, AvisoModeloIaComponent],
   styleUrls: ['./buzon-proto.css'],
   template: `
     @if (!puedeVer()) {
@@ -65,6 +66,8 @@ interface MiembroForm {
             }
           </div>
         </div>
+
+        <alma-aviso-modelo-ia [selector]="true" />
 
         <label class="glass search" for="qb">
           <lucide-icon name="search" [size]="16" class="muted" />
