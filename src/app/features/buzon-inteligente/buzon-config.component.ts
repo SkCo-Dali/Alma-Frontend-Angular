@@ -12,6 +12,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { AccessDeniedComponent } from '../../shared/components/access-denied.component';
 import { AlmaLoaderComponent } from '../../shared/components/alma-loader.component';
 import { AjustesTabComponent } from './ajustes-tab.component';
+import { AvisoModeloIaComponent } from './aviso-modelo-ia.component';
 import { AsignacionTabComponent } from './asignacion-tab.component';
 import { Buzon, BuzonApi, Categoria, ModoConexion, modoConexion, PERM_VER_BUZON } from './buzon.api';
 import { DemoBadgeComponent } from './demo-badge.component';
@@ -40,6 +41,7 @@ export function gradienteBuzon(b: Pick<Buzon, 'tipo_cuenta'>): string {
     AsignacionTabComponent,
     ExportacionTabComponent,
     AjustesTabComponent,
+    AvisoModeloIaComponent,
   ],
   styleUrls: ['./buzon-proto.css'],
   styles: [
@@ -86,6 +88,8 @@ export function gradienteBuzon(b: Pick<Buzon, 'tipo_cuenta'>): string {
             }
           </div>
         </div>
+
+        <alma-aviso-modelo-ia />
 
         <div class="row between">
           <div class="tabsbar glass" role="tablist" aria-label="Configuración del buzón">
