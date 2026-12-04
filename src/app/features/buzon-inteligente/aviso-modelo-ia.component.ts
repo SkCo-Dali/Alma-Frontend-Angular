@@ -21,7 +21,7 @@ import { BuzonApi, EstadoModeloIA, ModeloIA } from './buzon.api';
           <span>
             {{ texto(m) }}
             @if (e.puede_cambiar && selector()) {
-              <button type="button" class="btn ghost xs" (click)="abierto.set(true)">Cambiar modelo</button>
+              <button type="button" class="btn ghost xs" style="margin-left:6px" (click)="abierto.set(true)">Cambiar modelo</button>
             } @else if (!e.puede_cambiar) {
               Ponte en contacto con el administrador de Nova para actualizarlo.
             }
@@ -56,7 +56,7 @@ import { BuzonApi, EstadoModeloIA, ModeloIA } from './buzon.api';
             </div>
           </div>
         } @else if (!porVencer().length) {
-          <p class="xxs muted">Modelo de IA: <b>{{ e.modelo.nombre }}</b> · <button type="button" class="btn ghost xs" (click)="abierto.set(true)">Cambiar</button></p>
+          <p class="xxs muted row" style="gap:6px;align-items:center">Modelo de IA: <b>{{ e.modelo.nombre }}</b><span aria-hidden="true">·</span><button type="button" class="btn ghost xs" (click)="abierto.set(true)">Cambiar</button></p>
         }
       }
     }
