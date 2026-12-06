@@ -6,7 +6,7 @@ export const environment = {
    *  con la demo encendida, un fallo de red pasaba la sesión a datos inventados y los
    *  guardados no llegaban al backend (solo quedan en local, environment.ts). */
   buzonDemo: false,
-  apiUrl: 'https://skcoalmadev-bmdza3angyh0dab9.eastus2-01.azurewebsites.net',
+  apiUrl: 'https://skconovadev-d7bzc2c5dtagdkce.eastus2-01.azurewebsites.net',
   azure: {
     clientId: 'd43d6a91-ee68-4e97-ada0-069a106a142a',
     tenantId: '08271f42-81ef-45d6-81ac-49776c4be615',
