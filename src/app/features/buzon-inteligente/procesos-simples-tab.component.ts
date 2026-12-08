@@ -11,6 +11,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnInit, computed, effect, inject, input, output, signal } from '@angular/core';
 import { LucideAngularModule } from 'lucide-angular';
 import { ToastService } from '../../core/services/toast.service';
+import { AlmaCheckboxComponent } from '../../shared/components/alma-checkbox.component';
 import { AlmaSwitchComponent } from '../../shared/components/alma-switch.component';
 import { Buzon, BuzonApi, Categoria, EstadoReglas, Grupo, PROMPT_LARGO_CHARS, Proceso, VersionReglas } from './buzon.api';
 // «Descartar borrador» (2026-12-02): el borrador vuelve a la versión vigente sin publicar.
@@ -19,7 +20,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
 
 @Component({
   selector: 'alma-procesos-simples-tab',
-  imports: [NgTemplateOutlet, LucideAngularModule, AlmaSwitchComponent, ProcesoAsistenteComponent],
+  imports: [NgTemplateOutlet, LucideAngularModule, AlmaCheckboxComponent, AlmaSwitchComponent, ProcesoAsistenteComponent],
   styleUrls: ['./buzon-proto.css'],
   styles: [
     // Barra de familias: queda fija arriba al hacer scroll, discreta, para saltar o plegar.
@@ -151,6 +152,15 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
             </div>
             <alma-switch [checked]="r.activa" (checkedChange)="alternarRespaldo(r, $event)" [ariaLabel]="(r.activa ? 'Desactivar ' : 'Activar ') + r.clave" />
           </div>
+          @if (r.activa) {
+            <!-- Sin el editor de etiquetas (se quitó con el modelo clásico), esta es la única forma de
+                 marcar en Outlook lo que Nova ya revisó y no era de ningún proceso. -->
+            <label class="row xs" style="gap:8px;flex-wrap:nowrap;cursor:pointer;padding-left:15px">
+              <alma-checkbox [checked]="etiquetaRespaldo(r)" (checkedChange)="alternarEtiquetaRespaldo(r, $event)"
+                [ariaLabel]="'Ponerle la etiqueta ' + r.clave + ' en Outlook'" />
+              <span>Ponerle la etiqueta {{ r.clave }} en Outlook (no se mueve de carpeta)</span>
+            </label>
+          }
         </article>
       }
 
@@ -478,6 +488,26 @@ export class ProcesosSimplesTabComponent implements OnInit {
       this.toast.show(activa ? `${c.clave} activada` : `${c.clave} desactivada`, activa
         ? 'Lo que no es de ningún proceso deja de ir a Validar.'
         : 'Lo que no encaje en un proceso irá a Validar.');
+    } catch (e) {
+      this.toast.error(`No se pudo cambiar ${c.clave}`, e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  /** ¿OTROS tiene activa la acción de etiquetar en Outlook (la misma que llevan las etiquetas de los procesos)? */
+  protected etiquetaRespaldo(c: Categoria): boolean {
+    return (c.acciones ?? []).some((a) => a.tipo === 'categorizar' && a.activa !== false);
+  }
+
+  /** Pone o quita la acción «categorizar» de OTROS; las demás acciones que tenga quedan igual. */
+  protected async alternarEtiquetaRespaldo(c: Categoria, poner: boolean): Promise<void> {
+    const otras = (c.acciones ?? []).filter((a) => a.tipo !== 'categorizar');
+    const acciones = poner ? [{ tipo: 'categorizar' as const, parametros: {}, orden: 0, activa: true }, ...otras] : otras;
+    try {
+      await this.api.actualizarCategoria(c.id, { ...c, acciones: acciones.map((a, i) => ({ ...a, orden: i + 1 })) });
+      await this.recargar();
+      this.toast.show(poner ? `${c.clave} se etiqueta en Outlook` : `${c.clave} sin etiqueta`, poner
+        ? `Lo que no es de ningún proceso queda con la etiqueta ${c.clave} en Outlook.`
+        : 'Lo que no es de ningún proceso queda sin tocar en Outlook y en Nova pasa a Ignorados.');
     } catch (e) {
       this.toast.error(`No se pudo cambiar ${c.clave}`, e instanceof Error ? e.message : String(e));
     }
