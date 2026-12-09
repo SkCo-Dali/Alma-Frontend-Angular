@@ -192,12 +192,6 @@
   --sk-color-brand-ring: #1d4a2a;
 }
 
-/* Hub del Motor de Comisiones: el área de contenido es una superficie plana,
-   sin la foto de fondo (el header y el Dock la conservan). */
-main:has(.motor-hub) {
-  background-color: var(--sk-color-surface);
-}
-
 /* ── Fondos esmerilados alternativos (Configuración > Apariencia > Fondo) ──
    Paleta Skandia (#00C83C verde, #FF9200 naranja, #02B1FF azul, gris). */
 

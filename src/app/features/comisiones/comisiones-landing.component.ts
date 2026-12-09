@@ -26,11 +26,8 @@ interface MotorModule {
     @if (!puedeVer()) {
       <alma-access-denied />
     } @else {
-      <!-- data-full-bleed: el shell suelta el ancho máximo para esta pantalla. -->
-      <section data-full-bleed class="motor-hub">
-        <span class="hub-circulo" aria-hidden="true"></span>
-        <span class="hub-aro" aria-hidden="true"></span>
-
+      <!-- Panel de vidrio (.glass) sobre el wallpaper, como el resto de vistas. -->
+      <section class="motor-hub glass">
         <div class="hub-contenido">
           <header class="hub-encabezado">
             <a routerLink="/" class="hub-inicio">
@@ -83,67 +80,20 @@ interface MotorModule {
     }
   `,
   styles: `
-    /* Ocupa todo el <main> del shell (anula su padding) para que la decoración
-       se recorte en sus bordes y no genere scroll horizontal. */
+    /* Panel de vidrio esmerilado: el material (fondo translúcido + desenfoque)
+       lo pone la clase global .glass; aquí solo forma y sombra. */
     .motor-hub {
-      position: relative;
       display: block;
-      overflow: clip;
-      margin: -1.5rem -1rem;
-      background: var(--sk-color-surface);
+      border-radius: 16px;
+      box-shadow: var(--shadow-md);
       color: var(--sk-color-text);
-    }
-    @media (min-width: 768px) {
-      .motor-hub {
-        margin: -2rem;
-      }
-    }
-
-    /* Decoración: círculo con el degradado de marca y aro concéntrico. */
-    .hub-circulo,
-    .hub-aro {
-      position: absolute;
-      border-radius: 50%;
-      pointer-events: none;
-    }
-    .hub-circulo {
-      top: -280px;
-      right: -200px;
-      width: 600px;
-      height: 600px;
-      background: var(--sk-gradient-brand);
-    }
-    .hub-aro {
-      top: -360px;
-      right: -280px;
-      width: 760px;
-      height: 760px;
-      border: 2px solid var(--sk-color-brand-ring);
-    }
-    /* En celular se reduce para no tapar el título. */
-    @media (max-width: 639.98px) {
-      .hub-circulo {
-        top: -150px;
-        right: -110px;
-        width: 240px;
-        height: 240px;
-      }
-      .hub-aro {
-        top: -170px;
-        right: -130px;
-        width: 280px;
-        height: 280px;
-      }
     }
 
     .hub-contenido {
-      position: relative;
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 40px clamp(16px, 5vw, 90px) 72px;
+      padding: 32px clamp(16px, 4vw, 56px) 40px;
     }
     .hub-encabezado {
-      margin-bottom: 56px;
+      margin-bottom: 40px;
     }
 
     .hub-inicio {
