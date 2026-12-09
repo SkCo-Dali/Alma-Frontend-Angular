@@ -63,7 +63,7 @@ import { ProcesoAsistenteComponent, destinoGrupo } from './proceso-asistente.com
                 <lucide-icon name="scroll-text" [size]="13" /> Ver prompt completo</button>
             }
             @if (est()?.borrador && !enAsistente() && buzon().version_reglas) {
-              <button type="button" class="btn ghost sm" [disabled]="publicando() || descartando()" (click)="confirmarDescarte.set(true)"
+              <button type="button" class="btn outline sm" [disabled]="publicando() || descartando()" (click)="confirmarDescarte.set(true)"
                 title="Deja el borrador igual a la versión publicada">
                 <lucide-icon name="undo-2" [size]="13" /> Descartar borrador</button>
             }
