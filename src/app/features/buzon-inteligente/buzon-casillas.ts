@@ -264,7 +264,7 @@ export function repetidasEnTexto(texto: string, casillas: Casilla[]): string[] {
   return out;
 }
 
-/** Primer párrafo del prompt: con él el paso 1 (ruteo) elige el proceso. */
+/** Primer párrafo del prompt: cómo se reconoce el proceso. */
 export function primerParrafo(texto: string): string {
   return texto.trim().split(/\n\s*\n/)[0]?.trim() ?? '';
 }

@@ -145,8 +145,6 @@ interface CarpetaPlana {
               </div>
               <div class="fld"><span class="label">Salida</span><p class="sm">Estructurada estricta (esquema JSON por proceso)</p></div>
             </div>
-            <!-- Dos pasos: integración por defecto de la app (no es un ajuste del buzón). -->
-            <p class="xxs muted"><lucide-icon name="zap" [size]="12" /> Clasificación en dos pasos: un modelo rápido (gpt-4.1-mini) decide el proceso y el modelo del buzón aplica solo las reglas de ese proceso; lo que no es de ningún proceso no llega al segundo paso. Si el primer paso duda, se usa el prompt completo.</p>
           }
         </div>
 
