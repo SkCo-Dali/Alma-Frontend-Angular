@@ -244,13 +244,27 @@ export interface SpecialCaseRecord {
   UltimaActualizacion: string;
 }
 
+/** Misma codificación que los insumos (TipoExclusionContrato). El 1 (Sin
+ *  exclusión) no se elige: lo registra el toggle al desactivar. */
+export const TIPO_EXCLUSION_OPTIONS = [
+  { label: 'Solo front', value: '2' },
+  { label: 'Solo mantenimiento obligatorio', value: '3' },
+  { label: 'No pagar', value: '4' },
+];
+
+/** Un contrato excluido (su vigencia más reciente). Inactivo = Sin exclusión;
+ *  TipoExclusion es el último tipo 2-4, el que se restaura al reactivar. */
 export interface ExcludedContractRecord {
   id: string;
-  NombreCompania: string;
-  CodigoCompania: string;
   Producto: string;
+  Contrato: string;
   ContratoLargo: string;
+  NombreCliente: string;
+  TipoExclusion: string;
+  TipoExclusionNombre: string;
   Activo: boolean;
+  Motivo: string;
+  UsuarioModifica: string;
   UltimaActualizacion: string;
 }
 
