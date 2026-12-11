@@ -10,10 +10,10 @@ import {
   AccountingCategory,
   CANAL_OPTIONS,
   CATEGORY_TO_COMPANY_CODE,
-  COMPANY_CODE_TO_NAME,
   COMPANY_OPTIONS,
   DOCUMENT_TYPE_OPTIONS,
   STATUS_OPTIONS,
+  TIPO_EXCLUSION_OPTIONS,
   deriveNombreContabilidad,
   documentoValido,
   extractAbreviacionFromCommissionName,
@@ -40,6 +40,10 @@ export interface SeccionSpec {
   /** Diferidos consulta al backend por rango de fechas. */
   conRangoFechas?: boolean;
   botonCrear?: string;
+  /** Sin la columna Acciones: se edita en la tabla (exclusión de contratos). */
+  sinMenu?: boolean;
+  /** Búsqueda, orden y paginación en el backend (exclusión de contratos). */
+  paginadoServidor?: boolean;
   /** Abre el modal de carga masiva (ajustes de comisiones). */
   botonCargaMasiva?: string;
   formColumnas?: 2 | 3;
@@ -71,9 +75,6 @@ const codigoCanal = (canal: string): number =>
 
 const codigoCompania = (nombre: string): number =>
   COMPANY_OPTIONS.find((c) => c.value === nombre)?.code ?? 0;
-
-const nombreCompania = (codigo: string | number | undefined): string =>
-  COMPANY_CODE_TO_NAME[Number(codigo)] ?? '';
 
 /** Porcentajes: el registro guarda fracción y el formulario muestra 0-100. */
 const aPorcentajeForm = (v: unknown): string => {
@@ -824,50 +825,60 @@ const CASOS_ESPECIALES: SeccionSpec = {
 
 // ── 9. Exclusión de contratos ───────────────────────────────────────────────
 
+// Un contrato por fila, como Clasificación de agentes (Desarrollo Comercial): el
+// tipo se cambia en la lista y el estado con el toggle (Inactivo = Sin
+// exclusión). Cada cambio aplica desde el mes actual; no hay Editar ni Eliminar.
 const EXCLUSION_CONTRATOS: SeccionSpec = {
   id: 'exclusionContratos',
   titulo: 'Exclusión de Contratos',
-  placeholderBusqueda: 'Buscar por compañía, producto o contrato...',
+  placeholderBusqueda: 'Buscar por producto, contrato, cliente o tipo...',
   botonCrear: 'Crear Registro',
-  anchoMinimo: '1100px',
+  sinMenu: true,
+  paginadoServidor: true,
+  anchoMinimo: '1500px',
   formColumnas: 2,
-  formAncho: '620px',
+  formAncho: '640px',
   tituloCrear: 'Crear Exclusión de Contrato',
-  descCrear: 'Ingresa los detalles para registrar una nueva exclusión de contrato.',
-  tituloEditar: 'Editar Exclusión de Contrato',
-  descEditar: () => 'Modifica los detalles de la exclusión de contrato seleccionada.',
+  descCrear: 'Agrega el contrato a la exclusión desde el mes actual.',
   columnas: [
-    { key: 'NombreCompania', label: 'Nombre Compañía' },
-    { key: 'CodigoCompania', label: 'Código Compañía', tipo: 'mono' },
     { key: 'Producto', label: 'Producto', tipo: 'chipPrimario' },
     { key: 'ContratoLargo', label: 'Contrato Largo', tipo: 'mono' },
+    { key: 'Contrato', label: 'Contrato', tipo: 'mono' },
+    { key: 'NombreCliente', label: 'Cliente' },
     { key: 'Activo', label: 'Activo', tipo: 'switch' },
+    { key: 'Motivo', label: 'Motivo' },
+    { key: 'UsuarioModifica', label: 'Modificado por' },
     {
       key: 'UltimaActualizacion',
       label: 'Última Actualización',
       tipo: 'fecha',
       filtro: 'fecha',
     },
+    {
+      key: 'TipoExclusion',
+      label: 'Tipo de Exclusión',
+      tipo: 'select',
+      fija: 'right',
+      opciones: TIPO_EXCLUSION_OPTIONS,
+    },
   ],
-  buscarEn: (r) => [r['NombreCompania'], r['Producto'], r['ContratoLargo'], r['CodigoCompania']],
+  buscarEn: (r) => [
+    r['Producto'],
+    r['ContratoLargo'],
+    r['Contrato'],
+    r['NombreCliente'],
+    r['TipoExclusionNombre'],
+    r['UsuarioModifica'],
+  ],
   campos: () => [
     {
-      key: 'NombreCompania',
-      label: 'Nombre Compañía',
-      tipo: 'select',
+      key: 'Producto',
+      label: 'Producto',
+      tipo: 'texto',
       requerido: true,
-      opciones: companyOptions,
-      ancho: 'full',
+      maxLength: 20,
+      placeholder: 'Ej. FPOB, FCES',
     },
-    {
-      key: 'CodigoCompania',
-      label: 'Código Compañía',
-      tipo: 'numero',
-      requerido: true,
-      deshabilitado: true,
-      maxLength: 50,
-    },
-    { key: 'Producto', label: 'Producto', tipo: 'texto', requerido: true, maxLength: 255 },
     {
       key: 'ContratoLargo',
       label: 'Contrato Largo',
@@ -875,31 +886,34 @@ const EXCLUSION_CONTRATOS: SeccionSpec = {
       requerido: true,
       maxLength: 18,
     },
-    { key: 'Activo', label: 'Estado Activo', tipo: 'switch', ayuda: 'Estado del registro' },
+    {
+      key: 'TipoExclusion',
+      label: 'Tipo de Exclusión',
+      tipo: 'select',
+      requerido: true,
+      opciones: TIPO_EXCLUSION_OPTIONS,
+    },
   ],
-  aFormulario: (r) => {
-    const codigo = r ? String(r['CodigoCompania'] ?? '') : '';
-    return {
-      NombreCompania: r
-        ? nombreCompania(codigo) || txt(r['NombreCompania'] as string)
-        : '',
-      CodigoCompania: codigo,
-      Producto: txt(r?.['Producto'] as string),
-      ContratoLargo: txt(r?.['ContratoLargo'] as string),
-      Activo: r ? Boolean(r['Activo']) : true,
-    };
-  },
-  aRegistro: (v) => ({
-    NombreCompania: txt(v['NombreCompania']),
-    CodigoCompania: txt(v['CodigoCompania']) || String(codigoCompania(txt(v['NombreCompania']))),
-    Producto: txt(v['Producto']),
-    ContratoLargo: txt(v['ContratoLargo']),
-    Activo: Boolean(v['Activo']),
+  aFormulario: () => ({
+    Producto: '',
+    ContratoLargo: '',
+    TipoExclusion: '4',
   }),
-  derivar: (key, v) => {
-    if (key !== 'NombreCompania') return v;
-    const codigo = codigoCompania(txt(v['NombreCompania']));
-    return { ...v, CodigoCompania: codigo ? String(codigo) : '' };
+  aRegistro: (v) => ({
+    Producto: txt(v['Producto']).trim().toUpperCase(),
+    ContratoLargo: txt(v['ContratoLargo']),
+    TipoExclusion: txt(v['TipoExclusion']),
+  }),
+  validar: (v) => {
+    const errs: Record<string, string> = {};
+    const producto = txt(v['Producto']).trim().toUpperCase();
+    if (producto && !/^[A-Z0-9]{2,20}$/.test(producto)) {
+      errs['Producto'] = 'Solo letras y números (2 a 20)';
+    }
+    if (producto === 'FCES' && txt(v['ContratoLargo']) && !/^\d{12}$/.test(txt(v['ContratoLargo']))) {
+      errs['ContratoLargo'] = 'El contrato largo de FCES debe tener 12 dígitos';
+    }
+    return errs;
   },
 };
 
