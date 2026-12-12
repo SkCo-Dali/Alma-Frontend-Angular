@@ -326,6 +326,11 @@ const CAMPOS_TIPO: { campo: keyof TipoCita; rotulo: string; ayuda: string; min: 
                     }
                   </div>
                 </div>
+                <label class="mt-3 flex items-start gap-2 text-xs text-foreground">
+                  <input type="checkbox" class="mt-0.5" [checked]="valorTipo(t, 'RequisitoEdad')"
+                         (change)="cambiarTipo(t, 'RequisitoEdad', $any($event.target).checked)" />
+                  <span>Exigir la edad de pensión al agendar <span class="text-muted-foreground">(62 años hombres, 57 mujeres, a la fecha de la cita; se revisa en Chankla con el documento del titular)</span></span>
+                </label>
                 <label class="mt-3 block text-[11px] font-medium text-foreground" [for]="'t' + t.Id + 'fd'">Formulario de datos <span class="text-muted-foreground">(lo que pide el sitio)</span></label>
                 <select [id]="'t' + t.Id + 'fd'" class="alma-input mt-0.5 h-8 w-full text-xs" (change)="cambiarTipo(t, 'FormularioDatosId', +$any($event.target).value || null)">
                   <option value="" [selected]="!valorTipo(t, 'FormularioDatosId')">El del servicio</option>

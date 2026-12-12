@@ -11,12 +11,13 @@ import {
   celularBonito, claseEstado, descargar, fechaHoraColombia, fechaLarga, horaBonita, hoyColombia, rotuloEstado,
   sumarDias,
 } from './agenda.api';
+import { RequisitosCitaComponent } from './requisitos-cita.component';
 
 const ACCIONES = ACCIONES_HISTORIAL;
 
 @Component({
   selector: 'alma-citas-agenda',
-  imports: [LucideAngularModule, AlmaLoaderComponent],
+  imports: [LucideAngularModule, AlmaLoaderComponent, RequisitosCitaComponent],
   template: `
     <section class="glass overflow-hidden rounded-3xl shadow-[var(--shadow-sm)]">
       <header class="flex flex-wrap items-end gap-3 border-b border-border/60 px-5 py-3">
@@ -122,6 +123,7 @@ const ACCIONES = ACCIONES_HISTORIAL;
             } @else {
               <dt class="text-muted-foreground">Nombre</dt><dd class="text-foreground">{{ d.nombre }}</dd>
               <dt class="text-muted-foreground">Documento</dt><dd class="text-foreground">{{ d.tipoDoc }} {{ d.documento }}</dd>
+              <agenda-requisitos-cita [r]="d.requisitos" />
               <dt class="text-muted-foreground">Celular</dt><dd class="text-foreground">{{ celularBonito(d.celular) }}</dd>
               <dt class="text-muted-foreground">Correo</dt><dd class="break-all text-foreground">{{ d.correo }}</dd>
               @if (d.regimen) { <dt class="text-muted-foreground">Régimen</dt><dd class="text-foreground">{{ regimen(d.regimen) }}</dd> }
