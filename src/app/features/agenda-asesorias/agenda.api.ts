@@ -159,8 +159,15 @@ export interface EventoHistorial {
   Detalle: string | null;
 }
 
+/** Ley aplicable y edad de pensión del titular (100): las calcula el backend al abrir la cita. */
+export interface RequisitosCita {
+  ley: { ley: 'Ley 100' | 'Ley 2381' | null; semanas: number | null; fechaCorte: string | null; umbral: number | null; motivo?: string };
+  edad?: { estado: 'cumple' | 'no_cumple' | 'sin_validar'; edad: number | null; minima: number | null; motivo?: string };
+}
+
 export interface CitaDetalle extends Cita {
   historial: EventoHistorial[];
+  requisitos?: RequisitosCita | null;
 }
 
 // Configuración: el backend devuelve las columnas tal cual (PascalCase).
@@ -187,6 +194,8 @@ export interface TipoCita {
   FormularioDatosId: number | null;
   /** Canales que ofrece (098), códigos separados por coma. null = se deduce de Canal. */
   Canales: string | null;
+  /** Exige la edad de pensión al agendar (100): 62 hombres, 57 mujeres. */
+  RequisitoEdad: boolean;
   Orden: number;
   Activo: boolean;
 }
